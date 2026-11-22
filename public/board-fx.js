@@ -1,5 +1,5 @@
 /* ─────────────────────────────────────────────────────────────────────────────
- * Summoner's Gambit — board-fx.js  (v0.7.8: delayed curse moment dims the board like a battle. v0.7.7: one Wild Card from buy to impact — the table card itself flies to the target / caster chip, no second card. Was v0.6.50, Tier 1–3 board interaction effects)
+ * Summoner's Gambit — board-fx.js  (v0.7.9: chest card 2.4 s and returns a promise (holds the next turn summary). v0.7.8: delayed curse moment dims the board like a battle. v0.7.7: one Wild Card from buy to impact — the table card itself flies to the target / caster chip, no second card. Was v0.6.50, Tier 1–3 board interaction effects)
  *  v0.6.50: curseLand — a delayed Wild Card (Jinx / Delay / Stumble) goes off: the card rises out of the
  *           target's chip, flips face-up in the centre with a stamp + "courtesy of …", then cracks apart
  *  v0.6.61: Golden Tithe / Hollow Hunger used up at once → card stays through the tally, then cracks away (GEN ×2 / NO GEN)
@@ -517,7 +517,7 @@
 
   // 📦 Chest: lid burst, a reward card flips out and floats over the board centre.
   function chest(tileInner, { icon = '🎁', title = 'Treasure', sub = 'Common', color = '#c9a05a' } = {}) {
-    if (!tileInner || !tileInner.isConnected) return;
+    if (!tileInner || !tileInner.isConnected) return Promise.resolve();
     const c = center(tileInner), k = scale(), bc = boardCenter(), reduced = level === 'reduced';
     ring(c.x, c.y, 50 * k, '#ffd77a', { dur: 700, grow: 3.5, width: 4 });
     if (!reduced) sparks(c.x, c.y, '#ffd77a', 22, 130 * k, { dur: 900, size: 7 });
@@ -530,7 +530,8 @@
     wrap.appendChild(card);
     const dx = tx - c.x, dy = ty - c.y;
     // fade the wrapper, never the 3D card
-    done(wrap.animate([{ opacity: 0 }, { opacity: 1, offset: .06 }, { opacity: 1, offset: .88 }, { opacity: 0 }], { duration: 3000, fill: 'both' }), wrap);
+    const CHEST_MS = 2400;   // v0.7.9: 3000 → 2400 (the card now holds the next turn summary)
+    const fade = done(wrap.animate([{ opacity: 0 }, { opacity: 1, offset: .06 }, { opacity: 1, offset: .88 }, { opacity: 0 }], { duration: CHEST_MS, fill: 'both' }), wrap);
     card.animate([
       { transform: 'translate(0,0) rotateY(180deg) scale(.25)' },
       { transform: `translate(${dx * .6}px,${dy * .6 - 60 * k}px) rotateY(180deg) scale(.9)`, offset: .18 },
@@ -538,8 +539,10 @@
       { transform: `translate(${dx}px,${dy}px) rotateY(0deg) scale(1)`, offset: .42 },
       { transform: `translate(${dx}px,${dy - 10 * k}px) rotateY(0deg) scale(1)`, offset: .88 },
       { transform: `translate(${dx}px,${dy - 30 * k}px) rotateY(0deg) scale(.9)` }
-    ], { duration: 3000, easing: 'cubic-bezier(.25,.7,.3,1)', fill: 'forwards' });
-    setTimeout(() => { const r = { x: c.x + dx, y: c.y + dy }; ring(r.x, r.y, 120 * k, color, { dur: 800, grow: 2, width: 3 }); }, 1000);
+    ], { duration: CHEST_MS, easing: 'cubic-bezier(.25,.7,.3,1)', fill: 'forwards' });
+    setTimeout(() => { const r = { x: c.x + dx, y: c.y + dy }; ring(r.x, r.y, 120 * k, color, { dur: 800, grow: 2, width: 3 }); }, CHEST_MS / 3);
+    // v0.7.9: resolves when the card has faded, so the board can hold the next turn summary until then
+    return new Promise(res => { const r = () => res(); fade.addEventListener('finish', r); fade.addEventListener('cancel', r); setTimeout(r, CHEST_MS + 500); });
   }
   // 🏛 Temple: god-rays fan out of the tile.
   function temple(tileInner) {

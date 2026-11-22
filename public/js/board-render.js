@@ -1,4 +1,4 @@
-// board-render.js: split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
+// board-render.js v0.8.0 (2026-11-21: board layout from board-layout-lab v2.9 — see CLAUDE_v2.md): split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
 // ─── Render entry ───────────────────────────────────────────────────────────────────────────
 let _tsExiting = false; // guard to prevent re-entry during exit animation
 let _tssKey = null, _tssH = null, _tssBusy = false, _tssBusyT = null;   // v0.6.92: centre-stage turn summary (board-summary.js)
@@ -254,7 +254,13 @@ function _fxDiff() {
         : ch.kind === 'charm' ? { icon: '\uE007', title: 'Battle Charm' } /* v0.7.21 charm icon */
         : ch.kind === 'warp' ? { icon: '🌀', title: 'Warp' }
         : { icon: '🎁', title: ch.summon ? `Free Summon · ${ch.summon.name}` : 'Free Summon' };
-      _fxQ.push(() => { BoardFX.chest(_fxTile(pos), { ...info, sub: ch.rarity || '', color: RC[ch.rarity] || '#c9a05a' }); SFX.chestOpen(); });
+      // v0.8.3: the chest card holds the next turn summary — pending from the moment it is queued (like Wild Cards), then until it has faded
+      _fxPend++; setTimeout(() => { _fxPend = 0; }, 12000);   // watchdog: never for good
+      _fxQ.push(() => {
+        _fxPend = Math.max(0, _fxPend - 1);
+        _fxHold(BoardFX.chest(_fxTile(pos), { ...info, sub: ch.rarity || '', color: RC[ch.rarity] || '#c9a05a' }), 250);
+        SFX.chestOpen();
+      });
     }
     if (P.phase === 'resolve:battle_result' && P.lb) {
       const lb = P.lb, att = _fxPl(lb.attackerIdx), def = _fxPl(lb.defOwnerIdx);
@@ -620,7 +626,7 @@ const SET_NAMES = {A:'The Cabal',B:'The Warpack',C:'The Order',D:'The Arcane Wat
   brand.className = 'lobby-brand';
   brand.innerHTML = `
     <img class="lobby-brand-logo" src="/img/logos/logo-main.webp" alt="Summoner's Gambit">
-    <div class="lobby-brand-sub"><button class="about-inline-btn" onclick="openAboutModal(true)">About</button> &nbsp;·&nbsp; Host View &nbsp;·&nbsp; Lobby &nbsp;·&nbsp; v0.7.25 &nbsp;·&nbsp; srv ${G.serverVersion||'?'} &nbsp;·&nbsp; player v0.5.83</div>`;  // v0.6.31: Sound Settings moved to the bottom-left row
+    <div class="lobby-brand-sub"><button class="about-inline-btn" onclick="openAboutModal(true)">About</button> &nbsp;·&nbsp; Host View &nbsp;·&nbsp; Lobby &nbsp;·&nbsp; v0.8.4 &nbsp;·&nbsp; srv ${G.serverVersion||'?'} &nbsp;·&nbsp; player v0.5.84</div>`;  // v0.6.31: Sound Settings moved to the bottom-left row
   splash.appendChild(brand);
 
   // ── Two panels
@@ -647,8 +653,8 @@ const SET_NAMES = {A:'The Cabal',B:'The Warpack',C:'The Order',D:'The Arcane Wat
     </div>
     <div class="lobby-qr-wrap">
       <div class="lobby-qr-lbl">Scan to Join</div>
-      <div class="lobby-qr-box"><div id="lobby-qr-canvas"></div></div>
-      <div class="lobby-qr-hint">Point your phone camera at this code</div>
+      <div class="lobby-qr-box" id="lobby-qr-btn" role="button" tabindex="0" title="Open the player view in a new window" style="cursor:pointer;transition:transform .15s ease, box-shadow .15s ease"><div id="lobby-qr-canvas"></div></div>
+      <div class="lobby-qr-hint">Point your phone camera at this code, or click to open</div>
     </div>
     <div id="lobby-discord-slot" style="display:flex;justify-content:center;padding:8px 0 2px;"></div>`;   // v0.7.15: Discord replaces the "N / 6 joined" counter
   panels.appendChild(leftPanel);
@@ -885,6 +891,15 @@ const SET_NAMES = {A:'The Cabal',B:'The Warpack',C:'The Order',D:'The Arcane Wat
       });
     }catch(e){ qrEl.textContent = playerURL; }
   }
+  // v0.8.4: the QR code is a button — opens the player view in a new window
+  const qrBtn = document.getElementById('lobby-qr-btn');
+  if (qrBtn) {
+    const openPlayer = () => { try { window.open(playerURL, '_blank', 'noopener'); } catch (e) {} };
+    qrBtn.addEventListener('click', openPlayer);
+    qrBtn.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPlayer(); } });
+    qrBtn.addEventListener('mouseenter', () => { qrBtn.style.transform = 'translateY(-2px) scale(1.03)'; qrBtn.style.boxShadow = '0 0 18px rgba(241,198,106,.45)'; });
+    qrBtn.addEventListener('mouseleave', () => { qrBtn.style.transform = ''; qrBtn.style.boxShadow = ''; });
+  }
 }
 
 function renderGame(app){
@@ -912,20 +927,11 @@ function renderGame(app){
   tb.innerHTML = `
     <div class="logo">⚔️</div>
     <div class="room-block">
-      <span class="room-lbl">Board <span style="color:var(--text-mute);font-size:8px;letter-spacing:.1em;">· v0.7.25</span> <span style="color:var(--text-mute);font-size:8px;letter-spacing:.05em;">srv ${G.serverVersion||'?'}</span></span>
+      <span class="room-lbl">Board <span style="color:var(--text-mute);font-size:8px;letter-spacing:.1em;">· v0.8.4</span> <span style="color:var(--text-mute);font-size:8px;letter-spacing:.05em;">srv ${G.serverVersion||'?'}</span></span>
       <span class="room-code" style="color:var(--accent-lit);">${G.roomCode || '????'}</span>
     </div>
-    <div class="tb-center">
-      <div class="turn-lbl">${roundLabel}</div>
-      <div class="active-name" style="color:${curPlayer ? curPlayer.color : 'var(--text)'}">${curPlayer ? curPlayer.name : '—'}</div>
-      <div class="phase-lbl">${phaseLabel}</div>
-    </div>
+    <div class="tb-title">Summoners Gambit</div><!-- v0.8.0: title centred over the board; name / phase / round / Last Roll moved or removed -->
     <div class="tb-right">
-      <div class="roll-block">
-        <span class="roll-lbl">Last Roll</span>
-        <span class="roll-val">${lastRoll != null ? lastRoll : '—'}</span>
-      </div>
-      <div class="vdiv"></div>
       <button class="mute-btn" id="rules-btn" onclick="openRulesRecap()" title="Rules recap (R)" style="font-family:'Cinzel',serif;font-size:13px;width:auto;padding:0 12px;font-weight:700;letter-spacing:.06em;display:inline-flex;align-items:center"><span style="font-size:18px;line-height:1;margin-right:7px;display:inline-flex">📜</span>Rules</button><!-- v0.7.23 bigger scroll + 7px gap -->
       <div class="vdiv"></div>
       <button class="mute-btn" id="fs-btn" onclick="toggleFullscreen()" title="Full screen (F)">⛶</button>
@@ -983,7 +989,13 @@ function renderGame(app){
     const bg = isSpecial
       ? 'linear-gradient(160deg,#4a1a1a,#2a0e0e)'
       : `linear-gradient(160deg,color-mix(in srgb,${color} 62%,#10111e 38%),color-mix(in srgb,${color} 40%,#0c0d1a 60%))`;
-    const border = `1px solid ${color}cc`;
+    let border = `1px solid ${color}cc`;
+    // v0.8.0: claimed tile → frame in the owner's colour; unclaimed element tile → grey, art desaturated
+    const _tOwner = !isSpecial && tile.ownerId != null && !tile.feral ? G.players.find(p => p.idx === tile.ownerId) : null;
+    const _tFree = !isSpecial && tile.ownerId == null && !tile.summon;
+    let tileBg = bg, frameCol = color, labelCol = color;
+    if (_tOwner) { const oc = _tOwner.color; tileBg = `linear-gradient(160deg,color-mix(in srgb,${oc} 63%,#10111e),color-mix(in srgb,${oc} 41%,#0c0d1a))`; border = `1px solid ${oc}`; frameCol = oc; }
+    else if (_tFree) { tileBg = 'linear-gradient(160deg,#5b5d68,#33343d)'; border = '1px solid #8a8c96'; frameCol = '#8a8c96'; labelCol = '#c4c6cf'; }
 
     // Classify tile state for animation (changes every move)
     const animHere = boardTokenAnim && boardTokenAnim.path[boardTokenAnim.step] === i;
@@ -1006,7 +1018,7 @@ function renderGame(app){
       // Content changed (or first render) — rebuild this tile
       const imgSrc = isSpecial ? TILE_IMG[tile.kind] : TILE_IMG[tile.element];
       const artHTML = imgSrc
-        ? `<div class="tile-art-icon"><img src="${imgSrc}" class="tile-art-img" alt=""></div>`
+        ? `<div class="tile-art-icon"><img src="${imgSrc}" class="tile-art-img" alt=""${_tFree ? ' style="filter:grayscale(.85)"' : ''}></div>`
         : isSpecial
           ? `<div class="tile-art-special" style="color:${color};">${SPECIAL_ICONS[tile.kind] || '❖'}</div>`
           : `<div class="tile-art-icon" style="color:#fff;">${TYPE_ICON[tile.element] || '✦'}</div>`;
@@ -1028,10 +1040,10 @@ function renderGame(app){
       div.innerHTML = `<span class="tile-idx">${i}</span>
       ${badgeHTML}
       <div class="tile-body">
-        <div class="tile-inner" style="background:${bg};border:${isBonus ? `2px solid ${color}` : border};">
+        <div class="tile-inner" style="background:${tileBg};border:${isBonus ? `2px solid ${frameCol}` : border};">
           ${artHTML}
           ${synergyBadge}
-          <span class="tile-name" style="color:${color};font-size:9px;">${label}</span>
+          <span class="tile-name" style="color:${labelCol};font-size:9px;">${label}</span>
         </div>
       </div>`;
       div.onclick = () => { selectedTile = selectedTile === i ? null : i; render(); };
@@ -1097,7 +1109,9 @@ function renderGame(app){
     tok.className = 'player-token' + (isHopping ? ' hopping' : '');
     tok.style.cssText = `left:${cx - 70}px;top:${cy - 140}px;`; // anchor BOTTOM of token box to ring (base at cy)
     tok.innerHTML = playerTokenSVG(p, 140)
-      + (p.idx === _leaderIdx && !p.eliminated ? `<div style="position:absolute;left:50%;top:6px;transform:translateX(-50%);font-size:24px;filter:drop-shadow(0 0 6px #ffd77a) drop-shadow(0 2px 2px rgba(0,0,0,.6));">👑</div>` : '');
+      + (p.idx === _leaderIdx && !p.eliminated ? (SG_ART.crown   // v0.8.0: the user's Crown.svg, gold
+          ? `<div class="tok-crown" style="position:absolute;left:50%;top:4px;transform:translateX(-50%);width:28px;height:28px;color:#ffd77a;filter:drop-shadow(0 0 5px #ffd77a) drop-shadow(0 2px 2px rgba(0,0,0,.7));">${SG_ART.crown}</div>`
+          : `<div style="position:absolute;left:50%;top:6px;transform:translateX(-50%);font-size:24px;filter:drop-shadow(0 0 6px #ffd77a) drop-shadow(0 2px 2px rgba(0,0,0,.6));">👑</div>`) : '');
     if (p.eliminated) tok.style.cssText += 'opacity:.28;filter:grayscale(1);';   // v0.6.20
     else if (p.sanctioned) tok.style.cssText += 'opacity:.75;filter:saturate(.5) drop-shadow(0 0 3px #e0565b) drop-shadow(0 0 8px rgba(224,86,91,.8));';   // v0.6.33
     tokLayer.appendChild(tok);
@@ -1159,10 +1173,9 @@ function renderGame(app){
         <div class="die-face" id="board-die-face">${boardShowIdleDie ? '?' : (lastRoll != null ? lastRoll : '?')}</div>
         <div class="die-hit-lottie" id="board-die-hit-lottie"></div>
       </div>
-      <div class="center-title">Summoners Gambit</div>
-      <div class="center-sub">${curPlayer ? curPlayer.name + ' — ' + phaseLabel : 'Waiting…'}</div>
-    </div>`;
+    </div>`;   // v0.8.0: title moved to the top bar, "name — phase" to the player's row
   }
+  // v0.8.2: the dial is now js/board-dial.js (one live dial, animated; re-attaches itself to .wheel-center)
   wheel.appendChild(wc);
 
   // Game over — full screen winners overlay injected into boardArea after wheel is added
@@ -1405,11 +1418,12 @@ function renderPaper(){
   paper.innerHTML = `<span class="paper-corner corner-tl">✦</span><span class="paper-corner corner-tr">✦</span>
     <span class="paper-corner corner-bl">✦</span><span class="paper-corner corner-br">✦</span>`;
 
-  // Players section
-  const plbl = document.createElement('div');
-  plbl.className = 'paper-lbl';
-  plbl.textContent = 'Adventurers';
-  paper.appendChild(plbl);
+  // v0.8.0: the round, centred between the top ✦ stars (replaces the "Adventurers" label; gone from the top bar and the panel header)
+  const pround = document.createElement('div');
+  pround.className = 'paper-round';
+  pround.textContent = G.phase === 'setup' ? `Setup ${G.setupRound || 1} of 3`
+    : `Round ${G.round != null ? G.round : Math.floor(G.turnCount / G.players.length) + 1} of ${G.roundLimit || 20}`;
+  paper.appendChild(pround);
 
   const plist = document.createElement('div');
   plist.className = 'players-list';
@@ -1421,17 +1435,19 @@ function renderPaper(){
     const _bh = _battleHold();
     const cs = (_bh && _chipLast[p.idx]) ? _chipLast[p.idx] : (_chipLast[p.idx] = { t: p.tileCount, h: p.handSize ?? 0, w: p.battlesWon ?? 0, l: p.battlesLost ?? 0, s: p.streak || 0, g: p.grudges || {} });
     const chip = document.createElement('div');
-    chip.className = 'player-chip tp-fixed' + (isActive ? ' active' : '');   // v0.7.9: fixed 46 px (tile panel)
+    const _frame = !isElim && SG_ART.playerFrame;   // v0.8.0: player-frame.svg in the player's colour
+    chip.className = 'player-chip tp-fixed' + (isActive ? ' active' : '') + (_frame ? ' has-frame' : '');   // v0.7.9: fixed 46 px (tile panel)
     chip.dataset.pidx = p.idx;
     if (isElim) chip.style.cssText = 'opacity:.38;filter:grayscale(.7);';
     const isSanc = !isElim && (p.idx in _sxChipHold ? _sxChipHold[p.idx] : !!p.sanctioned);   // v0.6.33 (v0.6.40: held during the moment)
     if (isSanc) chip.classList.add('sanctioned');
     const monoEl = monoElementPlayers.get(p.idx);
     const monoTag = monoEl ? `<span class="chip-mono-badge" title="Mono-Element Mastery: ${monoEl}">⭐</span><span class="chip-mono-label" style="color:${TYPE_COLOR[monoEl]||'#ffc840'}">${monoEl}</span>` : '';
-    chip.innerHTML = `<div class="chip-dot${isSanc ? ' sanc' : ''}">${isElim ? `<span style="font-size:16px">${p.forfeited ? '🏳' : '💀'}</span>` : playerSigilSVG(p, 18)}</div>
+    const _isLead = p.idx === _leaderIdx && !isElim;
+    chip.innerHTML = `${_frame ? `<div class="chip-frame" style="color:${p.color}">${SG_ART.playerFrame}</div>` : ''}${_isLead && SG_ART.crown ? `<div class="chip-crown" title="Leading: most tiles, then most Mana" style="color:${p.color}">${SG_ART.crown}</div>` : ''}<div class="chip-dot${isSanc ? ' sanc' : ''}">${isElim ? `<span style="font-size:16px">${p.forfeited ? '🏳' : '💀'}</span>` : playerSigilSVG(p, 18)}</div>
       <div class="chip-info">
         <div class="chip-name" style="color:${isElim ? 'var(--text-mute)' : (isActive ? p.color : 'var(--parch-ink)')}">
-          ${p.idx === _leaderIdx && !isElim ? '<span title="Leading: most tiles, then most Mana" style="margin-right:3px">👑</span>' : ''}${p.name}${p.wcEffects && p.wcEffects.phoenix && !isElim ? ' <span class="chip-phoenix" title="Phoenix Pact: if their Mana hits 0 they come back at 30✦">🔥</span>' : ''}${!isElim && cs.s >= 2 ? ` <span class="chip-streak" title="${cs.s} battle wins in a row" style="font:700 10px Inter,sans-serif;color:#ff8a1f;white-space:nowrap">🔥×${cs.s}</span>` : ''}${!isElim ? Object.keys(cs.g || {}).filter(k => cs.g[k] > 0).map(k => { const o = G.players.find(q => q.idx === Number(k)); return o ? ` <span class="chip-grudge" title="Grudge against ${o.name}${cs.g[k] > 1 ? ' ×' + cs.g[k] : ''}" style="font:700 10px Inter,sans-serif;color:${o.color};text-shadow:0 0 2px rgba(0,0,0,.5);white-space:nowrap">⚔${cs.g[k] > 1 ? '×' + cs.g[k] : ''}</span>` : ''; }).join('') : ''}${isActive ? ' ◄' : ''}${isElim ? ` <span style="font-size:9px;color:#e05252;font-family:Inter,sans-serif">${p.forfeited ? 'LEFT' : 'ELIMINATED'}</span>` : isSanc ? '<span class="chip-sanc-tag">⛓ SANCTIONED</span>' : monoTag}
+          ${_isLead && !SG_ART.crown ? '<span title="Leading: most tiles, then most Mana" style="margin-right:3px">👑</span>' : ''}${p.name}${!isElim ? `<span class="chip-tile"> · Tile ${getEffectivePosition(G.players.indexOf(p))}</span>${isActive ? `<span class="chip-phase"> · ${PHASE_LABELS[G.phase] || G.phase}</span>` : ''}` : ''}${p.wcEffects && p.wcEffects.phoenix && !isElim ? ' <span class="chip-phoenix" title="Phoenix Pact: if their Mana hits 0 they come back at 30✦">🔥</span>' : ''}${!isElim && cs.s >= 2 ? ` <span class="chip-streak" title="${cs.s} battle wins in a row" style="font:700 10px Inter,sans-serif;color:#ff8a1f;white-space:nowrap">🔥×${cs.s}</span>` : ''}${!isElim ? Object.keys(cs.g || {}).filter(k => cs.g[k] > 0).map(k => { const o = G.players.find(q => q.idx === Number(k)); return o ? ` <span class="chip-grudge" title="Grudge against ${o.name}${cs.g[k] > 1 ? ' ×' + cs.g[k] : ''}" style="font:700 10px Inter,sans-serif;color:${o.color};text-shadow:0 0 2px rgba(0,0,0,.5);white-space:nowrap">⚔${cs.g[k] > 1 ? '×' + cs.g[k] : ''}</span>` : ''; }).join('') : ''}${isElim ? ` <span style="font-size:9px;color:#e05252;font-family:Inter,sans-serif">${p.forfeited ? 'LEFT' : 'ELIMINATED'}</span>` : isSanc ? '<span class="chip-sanc-tag">⛓ SANCTIONED</span>' : monoTag}
         </div>
         <div class="chip-sub">${isElim ? 'Out of the game' : `${cs.t} ${cs.t === 1 ? 'tile' : 'tiles'} · ${cs.h} in hand · <span style="color:#5dc97d">⚔${cs.w}W</span> <span style="color:#e05252">${cs.l}L</span>`}</div>
       </div>
@@ -1453,13 +1469,20 @@ function renderPaper(){
   paper.appendChild(plist);
 
   // v0.7.9: active tile panel (board-tilepanel.js) with Tile / Log tabs — TILE_PANEL_PLAN.md
-  const view = _tpView();
-  const head = document.createElement('div');
-  head.className = 'tp-head';
-  head.innerHTML = view.head;
-  paper.appendChild(head);
+  const view = _tpView();   // v0.8.0: no header row (round → top of the panel, player + tile → the rows)
   if (_tpTab === 'tile') {
-    paper.appendChild(_tpBody(view));
+    const holder = document.createElement('div');
+    holder.className = 'tp-holder';
+    holder.appendChild(_tpBody(view));
+    if (view.manual) {
+      const cp = G.players[G.currentPlayer];
+      const back = document.createElement('button');
+      back.className = 'tp-back';
+      back.innerHTML = `↩ Back to <b style="color:${cp ? cp.color : '#fff'}">${cp ? escHtml(cp.name) : 'the turn'}</b>`;
+      back.onclick = _tpReleaseManual;
+      holder.appendChild(back);
+    }
+    paper.appendChild(holder);
   } else {
     const scroll = document.createElement('div');
     scroll.className = 'paper-scroll';
@@ -1507,7 +1530,7 @@ function _tpView() {
     const k = _tpPhaseKey();
     if (_tpSelKey === null) _tpSelKey = k;
     if (_tpSelKey === k) {
-      v.pos = selectedTile;
+      v.pos = selectedTile; v.manual = true;
       v.head = `<span>Tile ${selectedTile}</span><button class="tp-follow" onclick="_tpReleaseManual()">Following ${cp ? escHtml(cp.name) : ''} ↩</button>`;
       return v;
     }
