@@ -1,4 +1,4 @@
-
+/* board.css v0.8.0 (2026-11-21): board layout (title, dial, round, player frames, crown, owner-colour tiles, colour tokens) + Log-tab resize fix — see the block at the end */
 :root {
   --bg:#0d0e1c; --bg-deep:#10111e; --surface:#1c1e2b; --surface2:#1e2030;
   --border:#272a38; --border2:#3f424d;
@@ -224,7 +224,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(
 .chip-name{font-size:13px;font-weight:600;color:var(--parch-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .chip-sub{font-size:10px;color:var(--parch-dim);font-variant-numeric:tabular-nums;}
 .chip-mana{display:flex;flex-direction:column;align-items:flex-end;flex-shrink:0;}
-.chip-mana-val{font-size:15px;font-weight:600;color:var(--parch-ink);font-variant-numeric:tabular-nums;}
+.chip-mana-val{font-size:18px;font-weight:600;color:var(--parch-ink);font-variant-numeric:tabular-nums;}
 .chip-mana-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.12em;color:var(--parch-sub);font-family:'Cinzel',serif;}
 
 /* Paper scroll */
@@ -529,3 +529,41 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(
 .feral-ribbon { position:absolute; left:50%; top:40%; transform:translate(-50%,-50%) rotate(-12deg); z-index:7; pointer-events:none;
   padding:2px 10px; font:900 13px Cinzel,serif; letter-spacing:.18em; color:#1a1208; background:linear-gradient(90deg,#e0b060,#ffd98a,#e0b060);
   border:1.5px solid #fff; border-radius:3px; box-shadow:0 2px 8px #000c, 0 0 12px #e0b06099; }
+
+
+/* ═══ v0.8.0 (2026-11-21): board layout from board-layout-lab v2.9 (CLAUDE_v2.md) ═══ */
+/* Log tab no longer resizes the right panel: the log scrolls inside a column of fixed height */
+.main{min-height:0;} .right-rail{min-height:0;overflow:hidden;} .right-rail .paper{min-height:0;}
+/* top bar: game title centred over the board (the space left of the 330px right rail), not the whole window */
+.tb-title{position:absolute;left:calc((100% - 330px) / 2);top:50%;transform:translate(-50%,-50%);font-family:'Cinzel',serif;font-weight:700;font-size:34px;letter-spacing:.22em;text-transform:uppercase;white-space:nowrap;line-height:1;color:#e8d5b0;text-shadow:0 0 14px rgba(201,160,90,.35),0 2px 3px rgba(0,0,0,.6);pointer-events:none;}
+/* board centre: the dial behind the die */
+.board-dial{position:absolute;left:50%;top:50%;width:450px;height:450px;margin:-225px 0 0 -225px;color:#fff;z-index:0;pointer-events:none;filter:drop-shadow(0 0 6px rgba(0,0,0,.25));}
+.board-dial svg{width:100%;height:100%;display:block;overflow:visible;}
+.wheel-center > .center-idle{position:relative;z-index:1;}
+/* tokens 0.9 size (scale, not transform: the hop animation owns transform) */
+.player-token{scale:.9;transform-origin:50% 100%;}
+.tok-crown svg{width:100%;height:100%;display:block;}
+/* right panel: round centred on the top ✦ stars (they sit at top 8px, 24px tall) */
+.paper-round{position:absolute;top:20px;left:40px;right:40px;transform:translateY(-50%);line-height:1;white-space:nowrap;font-family:'Cinzel',serif;font-weight:700;font-size:13px;letter-spacing:.2em;text-transform:uppercase;text-align:center;color:var(--parch-ink);pointer-events:none;}
+/* player rows: frame in the player's colour, Mana on the frame's coloured block, crown on the leader */
+.player-chip.has-frame{position:relative;}
+.player-chip.has-frame > :not(.chip-frame):not(.chip-crown){position:relative;z-index:1;}
+.chip-frame{position:absolute;inset:-1px;z-index:0;pointer-events:none;}
+.chip-frame svg{width:100%;height:100%;display:block;}
+.player-chip.has-frame .chip-mana-val{color:#1a1710;}
+.player-chip.has-frame .chip-mana-lbl{color:#2a2014;}
+.chip-crown{position:absolute;right:37px;top:3px;width:37px;height:37px;z-index:0;pointer-events:none;}
+.chip-crown svg{width:100%;height:100%;display:block;}
+.chip-tile{font-weight:500;font-size:.85em;color:var(--parch-sub);white-space:nowrap;}
+.chip-phase{font-weight:600;font-size:.85em;color:var(--parch-sub);white-space:nowrap;}
+/* the current player's row: purple */
+.player-chip.active{background:linear-gradient(160deg,#3a2c66,var(--violet-deep));border-color:var(--accent);box-shadow:0 0 0 1px rgba(145,132,217,.45),0 2px 10px rgba(42,31,74,.45);}
+.player-chip.active .chip-name{text-shadow:0 1px 2px rgba(0,0,0,.4);}
+.player-chip.active .chip-sub,.player-chip.active .chip-tile{color:#c9c3e8;}
+.player-chip.active .chip-phase{color:#ffd77a;}
+.player-chip.active:not(.has-frame) .chip-mana-val{color:#fff;}
+.player-chip.active:not(.has-frame) .chip-mana-lbl{color:#b5abfc;}
+/* tile panel: header row gone; "↩ Back to Ann" pill on the card while a clicked tile is shown */
+.tp-holder{flex:1;min-height:0;display:flex;flex-direction:column;position:relative;}
+.tp-back{position:absolute;left:50%;bottom:62px;transform:translateX(-50%);z-index:5;white-space:nowrap;background:rgba(16,14,28,.88);color:#fff;border:1px solid rgba(255,215,122,.6);border-radius:12px;padding:4px 12px;font:600 11px Inter,sans-serif;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.5);}
+.tp-back:hover{background:rgba(42,31,74,.95);}

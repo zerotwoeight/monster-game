@@ -10,7 +10,8 @@
 
 'use strict';
 
-globalThis.SERVER_VERSION = 'v1.0.175';   // v1.0.175: bump only — icons.js v1.7 (card 🃏🎴, 📋 → open scroll), board v0.7.25 / player v0.5.83.
+globalThis.SERVER_VERSION = 'v1.0.176';   // v1.0.176: bump only — icons.js v1.8 (chain, judgement, shop, chest; 🏗 🏭 → pouch), board v0.8.1 / player v0.5.84.
+// prev v1.0.175: bump only — icons.js v1.7 (card 🃏🎴, 📋 → open scroll), board v0.7.25 / player v0.5.83.
 // prev v1.0.174: bump only — icons.js v1.6 (heal, home, stalemate, bot, counter), board v0.7.24 / player v0.5.82.
 // prev v1.0.173: bump only — icons.js v1.5 (deploy 🚩), board v0.7.22 / player v0.5.81.
 // prev v1.0.172: icons.js v1.4 (network, charm, lightning, open scroll, hourglass); chest charm icon = U+E007 (04-abilities-income.js); board v0.7.21 / player v0.5.80.

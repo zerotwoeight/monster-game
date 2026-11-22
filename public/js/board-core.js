@@ -1,4 +1,4 @@
-// board-core.js: split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
+// board-core.js v0.8.0 (2026-11-21: colour tokens from img/players/Blank.svg + SG_ART loader for the user's board SVGs). Split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
 
 'use strict';
 
@@ -282,10 +282,52 @@ function playerSigilSVG(player, size=20){
     return `<svg width="${s}" height="${s}" viewBox="0 0 20 20"><polygon points="${pts(8.5)}" fill="${c}44" stroke="${c}" stroke-width="1.8"/><polygon points="${pts(4.5)}" fill="${c}" opacity=".85"/></svg>`;
   }
 }
+// v0.8.0: tokens built from one template (img/players/Blank.svg) in the player's colour — flag, base and sigil.
+// Until the template has loaded (first moment after opening), the old fixed Player1–6.svg are shown.
+function _sgHex(c){ c = String(c || '#888').trim(); if (/^#[0-9a-f]{3}$/i.test(c)) c = '#' + c.slice(1).split('').map(x => x + x).join(''); return /^#[0-9a-f]{6}$/i.test(c) ? c : '#888888'; }
+function _sgMix(a, b, t){ const A = _sgHex(a).slice(1).match(/../g).map(x => parseInt(x, 16)), B = _sgHex(b).slice(1).match(/../g).map(x => parseInt(x, 16)); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
+const _sgTokCache = {};
 function playerTokenSVG(player, size=40){
   const i = ((player.idx !== undefined ? player.idx : 0) % 6) + 1;
-  return `<img src="/img/players/Player${i}.svg" width="${size}" height="${size}" style="display:block;pointer-events:none;" alt="P${i}">`;
+  const tpl = SG_ART.tokenBlank;
+  if (!tpl) return `<img src="/img/players/Player${i}.svg" width="${size}" height="${size}" style="display:block;pointer-events:none;" alt="P${i}">`;
+  const c = _sgHex(player.color), key = `${player.idx}|${c}`;
+  let t = _sgTokCache[key];
+  if (!t) {
+    const id = 'tk' + player.idx + '-';   // several tokens inline on one page: unique ids / classes per player
+    t = tpl.replace(/id="([^"]+)"/g, `id="${id}$1"`).replace(/url\(#([^)]+)\)/g, `url(#${id}$1)`)
+      .replace(/\.st(\d)/g, `.${id}st$1`).replace(/class="st(\d)"/g, `class="${id}st$1"`);
+    // flag face: white at the top → player colour (was white → lilac)
+    t = t.replace(/(<linearGradient id="[^"]*linear-gradient3"[\s\S]*?>)[\s\S]*?(<\/linearGradient>)/,
+      `$1<stop offset="0" stop-color="#fff"/><stop offset=".19" stop-color="${_sgMix(c, '#ffffff', .75)}"/><stop offset=".54" stop-color="${_sgMix(c, '#ffffff', .3)}"/><stop offset=".72" stop-color="${c}"/>$2`);
+    // flag under-layer (was gold #a97b40) → 45% darker
+    t = t.replace(new RegExp(`\\.${id}st6 \\{([^}]*?)fill: #a97b40;`), `.${id}st6 {$1fill: ${_sgMix(c, '#000000', .45)};`);
+    // base: top face (linear-gradient) and side band (.st3) in shades of the colour
+    t = t.replace(/(<linearGradient id="[^"]*linear-gradient"[\s\S]*?>)[\s\S]*?(<\/linearGradient>)/,
+      `$1<stop offset=".38" stop-color="${_sgMix(c, '#000000', .1)}"/><stop offset="1" stop-color="${_sgMix(c, '#000000', .65)}"/>$2`);
+    t = t.replace(new RegExp(`\\.${id}st3 \\{([^}]*?)fill: #2b2e3c;`), `.${id}st3 {$1fill: ${_sgMix(c, '#000000', .55)};`);
+    // sigil on the flag, deep violet, same spot as the old tokens
+    const sig = playerSigilSVG(Object.assign({}, player, { color: '#2a1f4a' }), 30).replace('<svg ', '<svg x="55" y="12" ');
+    t = _sgTokCache[key] = t.replace(/<\/svg>\s*$/, sig + '</svg>');
+  }
+  return t.replace('<svg ', `<svg width="${size}" height="${size}" style="display:block;pointer-events:none;" `);
 }
+
+// ─── v0.8.0: the user's board art (SVG), loaded once and kept as text so it can be recoloured inline ───
+// player-frame / Crown: fills → currentColor (colour set by the element's CSS colour); dial: rings → stroke, gem violet.
+const SG_ART = { playerFrame: null, crown: null, dial: null, tokenBlank: null };
+(function _sgLoadArt(){
+  const clean = t => t.replace(/<\?xml[^>]*>/, '').replace(/<!--[\s\S]*?-->/g, '');
+  const get = (url, fn) => fetch(url).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(t => { fn(clean(t)); if (typeof render === 'function' && typeof G !== 'undefined' && G && G.players) { try { render(); } catch (e) {} } }).catch(e => console.warn('board art', url, e));
+  const recolour = t => t.replace(/<defs>[\s\S]*?<\/defs>/, '').replace(/class="st0"/g, 'fill="currentColor"')
+    .replace(/class="st1"/g, 'fill="none" stroke="currentColor" stroke-miterlimit="10" stroke-width="3"');
+  get('/img/frames/player-frame.svg?v=1', t => SG_ART.playerFrame = recolour(t).replace('<svg ', '<svg preserveAspectRatio="none" '));
+  get('/img/icons/Crown.svg?v=1', t => SG_ART.crown = recolour(t));
+  get('/img/game/dial.svg?v=1', t => SG_ART.dial = t.replace(/<defs>[\s\S]*?<\/defs>/, '')
+    .replace(/class="st0"/g, 'fill="none" stroke="currentColor" stroke-width="1.5"').replace(/class="st1"/g, 'fill="#2a1f4a"')
+    .replace('<svg ', '<svg fill="currentColor" '));
+  get('/img/players/Blank.svg?v=1', t => SG_ART.tokenBlank = t);
+})();
 
 // ─── Tile mini summon card ─────────────────────────────────────────────────────────────────────
 function tileSummonCard(summon, ownerColor){
