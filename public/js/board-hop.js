@@ -1,4 +1,4 @@
-// board-hop.js v1.1 (2026-11-14; v1.1 = IN THE GAME from board v0.6.92) — TOKEN HOP for Polish Plan stage 5.
+// board-hop.js v1.2 (2026-11-26, v1.2 = perf: each hop redraws only the tokens and tile highlights, not the whole board) (v1.1 2026-11-14; v1.1 = IN THE GAME from board v0.6.92) — TOKEN HOP for Polish Plan stage 5.
 // The token really jumps from tile to tile: a crouch, an arc with stretch and squash, a run that starts slow,
 // speeds up through the middle and slows for the last tile, then a big landing.
 // It sits on top of the board code: it replaces advanceTokenAnim() and adds a step after render().
@@ -81,7 +81,8 @@ const TOKEN_HOP = {
     if (A.step >= A.path.length || !from) { finish(A); return; }
     const dur = A._plan[A.step - 1], final = A.step === A.path.length - 1;
     cur = { kind: 'flight', pi: A.playerIdx, from, t0: performance.now(), dur, final };
-    render();                                   // the token is drawn on the next tile; apply() flies it there
+    // the token is drawn on the next tile; apply() flies it there. v1.2: light redraw when nothing else changed
+    if (typeof boardHopRender === 'function' && boardHopRender()) apply(); else render();
     setTimeout(() => {
       if (boardTokenAnim !== A) return;
       if (final) { finish(A); return; }

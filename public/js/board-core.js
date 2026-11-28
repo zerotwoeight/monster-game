@@ -1,4 +1,4 @@
-// board-core.js v0.8.0 (2026-11-21: colour tokens from img/players/Blank.svg + SG_ART loader for the user's board SVGs). Split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
+// board-core.js v0.8.5 (2026-11-26: die-landing hit effect preloaded once — perf) (v0.8.0 2026-11-21: colour tokens from img/players/Blank.svg + SG_ART loader for the user's board SVGs). Split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
 
 'use strict';
 
@@ -416,6 +416,9 @@ function startTokenAnim(playerIdx, fromPos, toPos) {
 }
 
 // ─── Board die animation ─────────────────────────────────────────────────────────────────
+// v0.8.5 perf: preload the die-landing hit effect once (kept as text: lottie changes the data it is given)
+let _hitLottieJSON = null;
+try { fetch('/animations/Hit-effect.json').then(r => r.ok ? r.text() : null).then(t => { _hitLottieJSON = t; }).catch(() => {}); } catch (e) {}
 function startBoardDieAnimation(finalVal, fromPos, toPos, animPlayerIdx) {
   boardShowIdleDie = true;
   render(); // renders board with idle die showing '?'
@@ -489,13 +492,10 @@ function startBoardDieAnimation(finalVal, fromPos, toPos, animPlayerIdx) {
       if (lottieEl && typeof lottie !== 'undefined') {
         lottieEl.style.display = 'block';
         lottieEl.innerHTML = '';
-        const hitAnim = lottie.loadAnimation({
-          container: lottieEl,
-          renderer: 'svg',
-          loop: false,
-          autoplay: true,
-          path: '/animations/Hit-effect.json'
-        });
+        // v0.8.5 perf: the hit effect is fetched once at load; each roll used to download + parse the JSON right as the die landed
+        const _hitOpts = { container: lottieEl, renderer: 'svg', loop: false, autoplay: true };
+        if (_hitLottieJSON) _hitOpts.animationData = JSON.parse(_hitLottieJSON); else _hitOpts.path = '/animations/Hit-effect.json';
+        const hitAnim = lottie.loadAnimation(_hitOpts);
         // Estimate duration from animation data; fallback to 600ms
         hitAnim.addEventListener('DOMLoaded', () => {
           const frames = hitAnim.totalFrames || 0;

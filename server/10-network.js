@@ -98,6 +98,8 @@ const MIME = {
   '.json': 'application/json',
   '.mp3':  'audio/mpeg',
   '.ico':  'image/x-icon',
+  '.webm': 'video/webm',   // v1.0.177: lobby splash idle loop (board v0.8.6)
+  '.mp4':  'video/mp4',
 };
 
 // ─── WebSocket helpers ────────────────────────────────────────────────────────
@@ -342,6 +344,30 @@ function serveStatic(req, res) {
   // Security: ensure we stay within public/
   if (!filePath.startsWith(PUBLIC)) {
     res.writeHead(403); res.end('Forbidden'); return;
+  }
+
+  // v1.0.177: video files are served with byte ranges (Safari needs 206 Partial Content to play/loop a <video>)
+  const vext = path.extname(filePath);
+  if (vext === '.webm' || vext === '.mp4') {
+    fs.stat(filePath, (err, st) => {
+      if (err || !st.isFile()) { res.writeHead(404); res.end('Not found'); return; }
+      const base = { 'Content-Type': MIME[vext], 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=86400' };
+      const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+      if (!m || (m[1] === '' && m[2] === '')) {
+        res.writeHead(200, { ...base, 'Content-Length': st.size });
+        fs.createReadStream(filePath).on('error', () => res.destroy()).pipe(res);
+        return;
+      }
+      let start, end;
+      if (m[1] === '') { start = Math.max(0, st.size - Number(m[2])); end = st.size - 1; }
+      else { start = Number(m[1]); end = m[2] === '' ? st.size - 1 : Math.min(Number(m[2]), st.size - 1); }
+      if (!(start <= end) || start >= st.size) {
+        res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); res.end(); return;
+      }
+      res.writeHead(206, { ...base, 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 });
+      fs.createReadStream(filePath, { start, end }).on('error', () => res.destroy()).pipe(res);
+    });
+    return;
   }
 
   fs.readFile(filePath, (err, data) => {

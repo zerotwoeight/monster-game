@@ -288,6 +288,11 @@ function openAudioSettings() {
         <button class="egm-btn cancel" style="flex:1;${BoardFX.level === 'full' ? 'border-color:var(--accent);color:var(--accent-pale);' : 'opacity:.6;'}" onclick="BoardFX.setLevel('full');openAudioSettings()">Full</button>
         <button class="egm-btn cancel" style="flex:1;${BoardFX.level === 'reduced' ? 'border-color:var(--accent);color:var(--accent-pale);' : 'opacity:.6;'}" onclick="BoardFX.setLevel('reduced');openAudioSettings()">Reduced</button>
       </div></div>` : ''}
+    ${window.BoardFPS ? `<div class="aus-row"><div class="aus-lbl"><span>📈 Frame counter</span><span class="aus-val">${BoardFPS.on ? 'On' : 'Off'}</span></div>
+      <div class="aus-ctl" style="gap:8px;">
+        <button class="egm-btn cancel" style="flex:1;${BoardFPS.on ? 'border-color:var(--accent);color:var(--accent-pale);' : 'opacity:.6;'}" onclick="BoardFPS.set(true);openAudioSettings()">On</button>
+        <button class="egm-btn cancel" style="flex:1;${!BoardFPS.on ? 'border-color:var(--accent);color:var(--accent-pale);' : 'opacity:.6;'}" onclick="BoardFPS.set(false);openAudioSettings()">Off</button>
+      </div></div>` : ''}
     <div class="aus-btns"><button class="egm-btn cancel" onclick="_ausTest()">Test Sound</button><button class="egm-btn cancel" onclick="closeAudioSettings()">Done</button></div>
   </div>`;
   ov.classList.add('visible');

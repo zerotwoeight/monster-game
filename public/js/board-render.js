@@ -1,4 +1,4 @@
-// board-render.js v0.8.0 (2026-11-21: board layout from board-layout-lab v2.9 — see CLAUDE_v2.md): split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
+// board-render.js v0.8.6 (2026-11-27: lobby splash idle loop video) (v0.8.5 2026-11-26: perf — light redraw for token hops, player rows reused when unchanged, animated monster art kept alive across redraws) (v0.8.0 2026-11-21: board layout from board-layout-lab v2.9 — see CLAUDE_v2.md): split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
 // ─── Render entry ───────────────────────────────────────────────────────────────────────────
 let _tsExiting = false; // guard to prevent re-entry during exit animation
 let _tssKey = null, _tssH = null, _tssBusy = false, _tssBusyT = null;   // v0.6.92: centre-stage turn summary (board-summary.js)
@@ -42,6 +42,7 @@ function render(){
   if (_tallyRunning || _tssBusy) { _perfRenders.skipped++; return; }   // v0.6.92: also while the summary card is counting up
 
   try { _bsCachePreview(); } catch (e) {}   // v0.6.88: remember where the battle preview cards are before the redraw
+  const _liveArt = _artCollect(app);   // v0.8.5: animated monster loops already on screen (reused below, no re-decode)
   app.innerHTML = '';
   updateDisconnectOverlay();
   if (!G) { renderConnecting(app); return; }
@@ -51,10 +52,66 @@ function render(){
   const _th = window.BoardFX && BoardFX.sxTileHold && BoardFX.sxTileHold();
   if (_th && G.board[_th.pos]) { const real = G.board[_th.pos]; G.board[_th.pos] = _th.tile; try { renderGame(app); } finally { G.board[_th.pos] = real; } }
   else renderGame(app);
+  _artReuse(app, _liveArt);
+  _rLastG = G;   // v0.8.5: the state the board was last fully drawn from (boardHopRender checks it)
   _wctSync();   // v0.6.26: after renderGame so the wheel centre exists to measure
   _sxSync();    // v0.6.33
   try { if (typeof TempleFX !== 'undefined') TempleFX.sync(G); } catch (e) { console.warn('temple', e); }   // v0.6.84: Temple v2 centre card
   _fxPump();
+}
+
+// ─── v0.8.5 perf: keep animated monster art alive across redraws ───────────────────────────
+// render() rebuilds the page; every animated WebP (1–3 MB each) then loaded and decoded again from frame 1 on the
+// main thread, which is what stuttered the dice, hops and battles. Now a new <img> with the same animated src
+// is swapped for the one already playing (its attributes copied over), so the loop just carries on.
+let _rLastG = null;
+function _artCollect(app) {
+  const m = new Map();
+  try { app.querySelectorAll('img[src*="/anim/"]').forEach(im => { const k = im.getAttribute('src'); if (!m.has(k)) m.set(k, []); m.get(k).push(im); }); } catch (e) {}
+  return m;
+}
+function _artReuse(app, m) {
+  if (!m || !m.size) return;
+  try {
+    app.querySelectorAll('img[src*="/anim/"]').forEach(nu => {
+      const list = m.get(nu.getAttribute('src')); if (!list) return;
+      if (list.includes(nu)) return;                          // already the live one (a kept element, e.g. tile panel)
+      const i = list.findIndex(o => !o.isConnected); if (i < 0) return;
+      const old = list.splice(i, 1)[0];
+      for (const a of [...old.attributes]) if (a.name !== 'src' && !nu.hasAttribute(a.name)) old.removeAttribute(a.name);
+      for (const a of [...nu.attributes]) if (a.name !== 'src' && old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value);
+      nu.replaceWith(old);
+    });
+  } catch (e) { console.warn('art reuse', e); }
+}
+
+// ─── v0.8.5 perf: light redraw for each token hop ────────────────────────────────────────────
+// A hop only moves a token and the tile highlights, but each step used to rebuild the whole page (right panel,
+// tile panel, icon scan, dial re-attach). If nothing else changed since the last full draw, just redo the tokens,
+// the tile classes and the "· Tile N" in the player rows. Returns false → caller does a full render().
+function boardHopRender() {
+  try {
+    if (!G || G !== _rLastG || _tallyRunning || _tssBusy || _tsExiting) return false;
+    const layer = document.getElementById('wheel-token-layer');
+    if (!layer || !layer.isConnected || tileElCache.size < 28) return false;
+    const effPos = G.players.map((p, pi) => getEffectivePosition(pi));
+    const bonus = new Set((G.bonusRuns || []).flatMap(r => r.tiles));
+    for (let i = 0; i < G.board.length; i++) {
+      const c = tileElCache.get(i); if (!c) return false;
+      const animHere = boardTokenAnim && boardTokenAnim.path[boardTokenAnim.step] === i;
+      const settledHere = G.players.some((p, pi) => effPos[pi] === i && !(boardTokenAnim && boardTokenAnim.playerIdx === pi));
+      const cls = 'tile' + (selectedTile === i ? ' selected' : '') + (effPos[G.currentPlayer] === i ? ' active-tile' : '')
+        + (animHere ? ' is-visiting' : '') + (settledHere ? ' is-settled' : '') + (bonus.has(i) ? ' bonus-tile' : '');
+      if (c.el.className !== cls) c.el.className = cls;
+    }
+    layer.innerHTML = '';
+    _buildTokens(layer, effPos);
+    G.players.forEach((p, pi) => {
+      const t = document.querySelector(`.player-chip[data-pidx="${p.idx}"] .chip-tile`);
+      if (t) t.textContent = ` · Tile ${effPos[pi]}`;
+    });
+    return true;
+  } catch (e) { console.warn('hop render', e); return false; }
 }
 
 // ─── v0.6.10: Tier 2 board effects — state diff → queued BoardFX calls ────────────────
@@ -602,6 +659,32 @@ function renderLobby(app){
   // v0.6.25: new splash art behind the lobby (summoning circle glow pulses beneath the panels)
   bg.style.cssText = `position:absolute;inset:0;background:url(/img/backgrounds/splash.webp) center/cover no-repeat;z-index:0;`;
   root.appendChild(bg);
+  // v0.8.6: 10 s idle loop of the splash (MiniMax H3 + Remacri upscale) over the still. One <video> is kept
+  //   across lobby redraws so it never restarts; the still stays underneath as the poster / fallback.
+  //   Board Effects "Reduced" or the device's reduced-motion setting → still image only.
+  const reducedLobby = (window.BoardFX && BoardFX.level === 'reduced')
+    || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (!reducedLobby) {
+    let vid = window._lobbyLoopVid;
+    if (!vid) {
+      vid = document.createElement('video');
+      vid.className = 'lobby-loop';
+      vid.muted = true; vid.loop = true; vid.autoplay = true; vid.playsInline = true;
+      vid.setAttribute('muted', ''); vid.setAttribute('playsinline', '');
+      vid.preload = 'auto';
+      vid.poster = '/img/backgrounds/splash.webp';
+      for (const [src, type] of [['/img/backgrounds/splash-loop.webm', 'video/webm'], ['/img/backgrounds/splash-loop.mp4', 'video/mp4']]) {
+        const so = document.createElement('source'); so.src = src; so.type = type; vid.appendChild(so);
+      }
+      vid.addEventListener('playing', () => vid.classList.add('on'));
+      vid.addEventListener('error', () => vid.remove(), true);
+      window._lobbyLoopVid = vid;
+    }
+    root.appendChild(vid);
+    const pr = vid.play(); if (pr && pr.catch) pr.catch(() => {});
+  } else if (window._lobbyLoopVid) {
+    window._lobbyLoopVid.pause();
+  }
   const glow = document.createElement('div');
   glow.className = 'lobby-circle-glow';
   root.appendChild(glow);
@@ -902,6 +985,36 @@ const SET_NAMES = {A:'The Cabal',B:'The Warpack',C:'The Order',D:'The Arcane Wat
   }
 }
 
+function _buildTokens(tokLayer, effPos) {   // v0.8.5: was inline in renderGame()
+  const N = 28, R = 316, TOKEN_RING_R = R + 20.5;
+  G.players.forEach((p, pi) => {
+    const tileIdx = effPos[pi];
+    const angleRad = (tileIdx / N) * 2 * Math.PI;
+
+    // Spread tokens that share the same tile
+    const tokensAtTile = G.players.filter((q, qi) => effPos[qi] === tileIdx);
+    const ti = tokensAtTile.findIndex(q => q.idx === p.idx);
+    const offsetX = (ti - (tokensAtTile.length - 1) / 2) * 15;
+
+    const isHopping = boardTokenAnim && boardTokenAnim.playerIdx === pi;
+
+    // Token center in wheel coords (360,360 = wheel center) — flag up, pin at art center
+    const cx = 360 + TOKEN_RING_R * Math.sin(angleRad) + offsetX;
+    const cy = 380 - TOKEN_RING_R * Math.cos(angleRad);
+
+    const tok = document.createElement('div');
+    tok.className = 'player-token' + (isHopping ? ' hopping' : '');
+    tok.style.cssText = `left:${cx - 70}px;top:${cy - 140}px;`; // anchor BOTTOM of token box to ring (base at cy)
+    tok.innerHTML = playerTokenSVG(p, 140)
+      + (p.idx === _leaderIdx && !p.eliminated ? (SG_ART.crown   // v0.8.0: the user's Crown.svg, gold
+          ? `<div class="tok-crown" style="position:absolute;left:50%;top:4px;transform:translateX(-50%);width:28px;height:28px;color:#ffd77a;filter:drop-shadow(0 0 5px #ffd77a) drop-shadow(0 2px 2px rgba(0,0,0,.7));">${SG_ART.crown}</div>`
+          : `<div style="position:absolute;left:50%;top:6px;transform:translateX(-50%);font-size:24px;filter:drop-shadow(0 0 6px #ffd77a) drop-shadow(0 2px 2px rgba(0,0,0,.6));">👑</div>`) : '');
+    if (p.eliminated) tok.style.cssText += 'opacity:.28;filter:grayscale(1);';   // v0.6.20
+    else if (p.sanctioned) tok.style.cssText += 'opacity:.75;filter:saturate(.5) drop-shadow(0 0 3px #e0565b) drop-shadow(0 0 8px rgba(224,86,91,.8));';   // v0.6.33
+    tokLayer.appendChild(tok);
+  });
+}
+
 function renderGame(app){
   const root = document.createElement('div');
   root.id = 'scale-root';
@@ -927,7 +1040,7 @@ function renderGame(app){
   tb.innerHTML = `
     <div class="logo">⚔️</div>
     <div class="room-block">
-      <span class="room-lbl">Board <span style="color:var(--text-mute);font-size:8px;letter-spacing:.1em;">· v0.8.4</span> <span style="color:var(--text-mute);font-size:8px;letter-spacing:.05em;">srv ${G.serverVersion||'?'}</span></span>
+      <span class="room-lbl">Board <span style="color:var(--text-mute);font-size:8px;letter-spacing:.1em;">· v0.8.6</span> <span style="color:var(--text-mute);font-size:8px;letter-spacing:.05em;">srv ${G.serverVersion||'?'}</span></span>
       <span class="room-code" style="color:var(--accent-lit);">${G.roomCode || '????'}</span>
     </div>
     <div class="tb-title">Summoners Gambit</div><!-- v0.8.0: title centred over the board; name / phase / round / Last Roll moved or removed -->
@@ -1090,32 +1203,7 @@ function renderGame(app){
   tokLayer.id = 'wheel-token-layer';
   tokLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:20;overflow:visible;';
 
-  G.players.forEach((p, pi) => {
-    const tileIdx = effPos[pi];
-    const angleRad = (tileIdx / N) * 2 * Math.PI;
-
-    // Spread tokens that share the same tile
-    const tokensAtTile = G.players.filter((q, qi) => effPos[qi] === tileIdx);
-    const ti = tokensAtTile.findIndex(q => q.idx === p.idx);
-    const offsetX = (ti - (tokensAtTile.length - 1) / 2) * 15;
-
-    const isHopping = boardTokenAnim && boardTokenAnim.playerIdx === pi;
-
-    // Token center in wheel coords (360,360 = wheel center) — flag up, pin at art center
-    const cx = 360 + TOKEN_RING_R * Math.sin(angleRad) + offsetX;
-    const cy = 380 - TOKEN_RING_R * Math.cos(angleRad);
-
-    const tok = document.createElement('div');
-    tok.className = 'player-token' + (isHopping ? ' hopping' : '');
-    tok.style.cssText = `left:${cx - 70}px;top:${cy - 140}px;`; // anchor BOTTOM of token box to ring (base at cy)
-    tok.innerHTML = playerTokenSVG(p, 140)
-      + (p.idx === _leaderIdx && !p.eliminated ? (SG_ART.crown   // v0.8.0: the user's Crown.svg, gold
-          ? `<div class="tok-crown" style="position:absolute;left:50%;top:4px;transform:translateX(-50%);width:28px;height:28px;color:#ffd77a;filter:drop-shadow(0 0 5px #ffd77a) drop-shadow(0 2px 2px rgba(0,0,0,.7));">${SG_ART.crown}</div>`
-          : `<div style="position:absolute;left:50%;top:6px;transform:translateX(-50%);font-size:24px;filter:drop-shadow(0 0 6px #ffd77a) drop-shadow(0 2px 2px rgba(0,0,0,.6));">👑</div>`) : '');
-    if (p.eliminated) tok.style.cssText += 'opacity:.28;filter:grayscale(1);';   // v0.6.20
-    else if (p.sanctioned) tok.style.cssText += 'opacity:.75;filter:saturate(.5) drop-shadow(0 0 3px #e0565b) drop-shadow(0 0 8px rgba(224,86,91,.8));';   // v0.6.33
-    tokLayer.appendChild(tok);
-  });
+  _buildTokens(tokLayer, effPos);   // v0.8.5: shared with boardHopRender()
   wheel.appendChild(tokLayer); // append layer to wheel after tiles
 
   // Wheel center — idle die or battle overlay
@@ -1412,6 +1500,7 @@ function renderGame(app){
   app.appendChild(root);
 }
 
+const _chipEls = {};   // v0.8.5: player idx → { key, el }
 function renderPaper(){
   const paper = document.createElement('div');
   paper.className = 'paper';
@@ -1434,7 +1523,7 @@ function renderPaper(){
     // v0.6.86: tiles / hand / W-L hold their pre-battle values until the battle overlay shows the outcome
     const _bh = _battleHold();
     const cs = (_bh && _chipLast[p.idx]) ? _chipLast[p.idx] : (_chipLast[p.idx] = { t: p.tileCount, h: p.handSize ?? 0, w: p.battlesWon ?? 0, l: p.battlesLost ?? 0, s: p.streak || 0, g: p.grudges || {} });
-    const chip = document.createElement('div');
+    let chip = document.createElement('div');
     const _frame = !isElim && SG_ART.playerFrame;   // v0.8.0: player-frame.svg in the player's colour
     chip.className = 'player-chip tp-fixed' + (isActive ? ' active' : '') + (_frame ? ' has-frame' : '');   // v0.7.9: fixed 46 px (tile panel)
     chip.dataset.pidx = p.idx;
@@ -1455,6 +1544,9 @@ function renderPaper(){
         <div class="chip-mana-val">${isElim ? '—' : p.mana}</div>
         <div class="chip-mana-lbl">Mana</div>
       </div>`;
+    // v0.8.5 perf: same row as last time → keep the element already on screen (frame / crown SVGs, swapped icons)
+    const _ck = chip.className + '|' + chip.style.cssText + '|' + chip.innerHTML.replace(/(class="chip-mana-val">)[^<]*/, '$1'), _cc = _chipEls[p.idx];   // Mana left out: the rolling counter owns it
+    if (_cc && _cc.key === _ck) chip = _cc.el; else _chipEls[p.idx] = { key: _ck, el: chip };
     plist.appendChild(chip);
     // v0.6.10: rolling mana counter (holds the old number while the die/token is animating)
     if (window.BoardFX && !isElim) BoardFX.manaRoll(p.idx, chip.querySelector('.chip-mana-val'), (_fxBusy() || _bh || p.idx in _sxChipHold) ? null : p.mana);   // v0.6.41: held during the Sanction moment
@@ -1593,6 +1685,7 @@ function _tpPulse(pos, col) {
   requestAnimationFrame(() => {
     const el = pos != null ? _fxTile(pos) : null;
     if (_tpPulsed && _tpPulsed !== el) _tpPulsed.classList.remove('tp-pulse', 'tp-static');
+    if (el && el.parentElement) el.parentElement.style.setProperty('--tp-col', col || '#fff');   // v0.8.5: the glow layer lives on .tile-body
     if (!el) { _tpPulsed = null; return; }
     el.classList.add('tp-pulse');
     el.classList.toggle('tp-static', !!(window.BoardFX && BoardFX.level === 'reduced'));

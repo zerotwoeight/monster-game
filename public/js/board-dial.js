@@ -1,4 +1,4 @@
-// board-dial.js v1.3 (2026-11-22; v1.3 = stays visible until a merge ends, late split only after a roll was seen; v1.2 = isSplit getter renamed, it hid split()) — the board dial (img/game/dial.svg), animated.
+// board-dial.js v1.4 (2026-11-26, v1.4 = perf: layers on the GPU, no filter on the spinning container, no repeated style writes, gem glow redrawn in steps; looks the same) (v1.3 2026-11-22; v1.3 = stays visible until a merge ends, late split only after a roll was seen; v1.2 = isSplit getter renamed, it hid split()) — the board dial (img/game/dial.svg), animated.
 // v1.1 = in the game (board v0.8.2): DIAL_STAGE = the user's lab picks; BoardDial.sync() runs after every render()
 // and on a 100 ms watch (die landing). The Dial Lab sets window.SG_DIAL_MANUAL so it drives the dial itself.
 //
@@ -44,6 +44,7 @@ const BoardDial = (function () {
   let ringPh = 0, diaPh = 0, lastT = performance.now(), shimT0 = performance.now();
   let kickT0 = -1e9, flashT0 = -1e9;
   let focusIdx = -1, uid = 0;
+  const W = { size: null, op: null, f: null };   // v1.4: last values written to the container
 
   const reduced = () => S.reduced || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) ||
     (typeof boardFxReduced === 'function' && boardFxReduced());
@@ -168,9 +169,9 @@ const BoardDial = (function () {
     requestAnimationFrame(frame);
     if (!root) return;
     ensure();
-    root.style.width = root.style.height = S.size + 'px';
-    root.style.margin = (-S.size / 2) + 'px 0 0 ' + (-S.size / 2) + 'px';
-    root.style.setProperty('--dl-op', S.opacity);
+    // v1.4: only touch the container's size / opacity when they change (they were rewritten 60 times a second)
+    if (W.size !== S.size) { W.size = S.size; root.style.width = root.style.height = S.size + 'px'; root.style.margin = (-S.size / 2) + 'px 0 0 ' + (-S.size / 2) + 'px'; }
+    if (W.op !== S.opacity) { W.op = S.opacity; root.style.setProperty('--dl-op', S.opacity); }
     if (!ready) return;
     const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
     const red = reduced();
@@ -179,7 +180,7 @@ const BoardDial = (function () {
     // kick: a short damped wobble + scale bump on everything
     const kt = (now - kickT0) / 1000; let kOff = 0, kSc = 1;
     if (kt < 0.6 && !red) { kOff = S.kickDeg * Math.sin(kt * 28) * Math.pow(1 - kt / 0.6, 2); kSc = 1 + 0.045 * Math.pow(1 - kt / 0.6, 3); }
-    const rot = (el, a) => { el.style.transform = `rotate(${a + kOff}deg) scale(${kSc})`; };
+    const rot = (el, a) => { const v = `rotate(${(a + kOff).toFixed(2)}deg) scale(${kSc.toFixed(4)})`; if (el._sgT !== v) { el._sgT = v; el.style.transform = v; } };   // v1.4: skip unchanged writes
     rot(L.body, body.angle); rot(L.rings, body.angle + ringPh); rot(L.dia, body.angle + diaPh);
     // gem breath + shimmer
     const br = S.gemBreath && !red ? 0.55 + 0.45 * Math.sin((now / S.breathMs) * Math.PI * 2) : 0.6;
@@ -189,14 +190,19 @@ const BoardDial = (function () {
     ptrs.forEach((p, i) => {
       p.alpha += (p.alphaTo - p.alpha) * Math.min(1, dt * 12);
       rot(p.el, p.angle);
-      p.el.style.opacity = p.alpha;
+      const op = Math.round(p.alpha * 100) / 100;
+      if (p._op !== op) { p._op = op; p.el.style.opacity = op; }
       const g = S.glow * br * (focusIdx === i && ptrs.length > 1 ? S.focusGlow : 1);
-      const gc = flash > 0 ? `rgba(255,215,122,${0.9 * flash + 0.1})` : 'var(--dl-pc)';
-      p.gem.style.filter = g > 0.3 ? `drop-shadow(0 0 ${g.toFixed(1)}px ${gc})` : '';
-      if (shOn) { p.grad.setAttribute('y1', sy - 60); p.grad.setAttribute('y2', sy + 60); p.shine.setAttribute('opacity', 1); }
-      else p.shine.setAttribute('opacity', 0);
+      // v1.4: the gem glow is a blur filter; redraw it in 0.5 px steps (about 8 times a second while breathing) instead of every frame
+      const gq = Math.round(g * 2) / 2;
+      const gc = flash > 0 ? `rgba(255,215,122,${(Math.round((0.9 * flash + 0.1) * 10) / 10)})` : 'var(--dl-pc)';
+      const gf = gq > 0.3 ? `drop-shadow(0 0 ${gq.toFixed(1)}px ${gc})` : '';
+      if (p._gf !== gf) { p._gf = gf; p.gem.style.filter = gf; }
+      if (shOn) { p.grad.setAttribute('y1', sy - 60); p.grad.setAttribute('y2', sy + 60); if (!p._sh) { p._sh = 1; p.shine.setAttribute('opacity', 1); } }
+      else if (p._sh !== 0) { p._sh = 0; p.shine.setAttribute('opacity', 0); }
     });
-    root.style.filter = flash > 0 ? `drop-shadow(0 0 ${(18 * flash).toFixed(1)}px rgba(255,215,122,${flash.toFixed(2)})) brightness(${1 + 0.5 * flash})` : '';
+    const rf = flash > 0 ? `drop-shadow(0 0 ${(18 * flash).toFixed(1)}px rgba(255,215,122,${flash.toFixed(2)})) brightness(${1 + 0.5 * flash})` : '';
+    if (W.f !== rf) { W.f = rf; root.style.filter = rf; }
   }
 
   function dropCopies() { while (ptrs.length > 1) { const p = ptrs.pop(); p.el.remove(); } focusIdx = -1; ptrs[0].alphaTo = 1; }
@@ -309,6 +315,8 @@ const BoardDial = (function () {
   .sg-dial .dl-ptrs{position:absolute;inset:0;}
   .sg-dial .dl-ptr svg{width:100%;height:100%;display:block;overflow:visible;}
   .sg-dial > svg{filter:drop-shadow(0 0 6px rgba(0,0,0,.25));}
+  .sg-dial{filter:none;contain:layout style;}
+  .sg-dial > svg, .sg-dial .dl-ptr{will-change:transform;}   /* v1.4: each layer is drawn once and turned by the GPU */
   .sg-dial .dl-pulse{position:absolute;inset:22%;border-radius:50%;border:3px solid #fff;opacity:0;pointer-events:none;}
   .sg-dial .dl-pulse.go{animation:dlPulse .9s ease-out;}
   @keyframes dlPulse{0%{opacity:.85;transform:scale(.9);}100%{opacity:0;transform:scale(1.35);}}`;

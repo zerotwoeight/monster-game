@@ -10,7 +10,7 @@
 
 'use strict';
 
-globalThis.SERVER_VERSION = 'v1.0.176';   // v1.0.176: bump only — icons.js v1.8 (chain, judgement, shop, chest; 🏗 🏭 → pouch), board v0.8.1 / player v0.5.84.
+globalThis.SERVER_VERSION = 'v1.0.177';   // v1.0.177: .webm/.mp4 MIME + byte-range video serving (lobby splash idle loop, board v0.8.6). Was:   // v1.0.176: bump only — icons.js v1.8 (chain, judgement, shop, chest; 🏗 🏭 → pouch), board v0.8.1 / player v0.5.84.
 // prev v1.0.175: bump only — icons.js v1.7 (card 🃏🎴, 📋 → open scroll), board v0.7.25 / player v0.5.83.
 // prev v1.0.174: bump only — icons.js v1.6 (heal, home, stalemate, bot, counter), board v0.7.24 / player v0.5.82.
 // prev v1.0.173: bump only — icons.js v1.5 (deploy 🚩), board v0.7.22 / player v0.5.81.

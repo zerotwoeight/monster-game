@@ -1,4 +1,4 @@
-// icons.js v1.8 (board v0.8.1 / player v0.5.84; v1.8 adds chain, judgement, shop, chest; 🏗 🏭 → pouch; v1.7 adds card 🃏🎴, 📋 → openscroll; v1.6 adds heal, home, stalemate, bot, counter; v1.5 adds deploy 🚩; v1.4 adds network, charm, lightning, openscroll, hourglass, new undead; v1.3 adds light, dark, arcane, temple; v1.2 adds scroll, trophy, pouch; v1.1 adds undead, nature, shield, ☠ → skull) — custom SVG icons replacing emoji.
+// icons.js v1.9 (board v0.8.5: perf — parts of the page already scanned are skipped when a redraw re-uses them) (v1.8 board v0.8.1 / player v0.5.84; v1.8 adds chain, judgement, shop, chest; 🏗 🏭 → pouch; v1.7 adds card 🃏🎴, 📋 → openscroll; v1.6 adds heal, home, stalemate, bot, counter; v1.5 adds deploy 🚩; v1.4 adds network, charm, lightning, openscroll, hourglass, new undead; v1.3 adds light, dark, arcane, temple; v1.2 adds scroll, trophy, pouch; v1.1 adds undead, nature, shield, ☠ → skull) — custom SVG icons replacing emoji.
 // Source art: public/img/icons/*.svg (24x24, single colour). Paths copied here with fills removed so each
 // icon takes the colour of the text around it (currentColor) and the size of that text (1em).
 // How it works: a MutationObserver swaps the emoji characters below for an inline <svg> wherever they
@@ -85,11 +85,16 @@
   function scan(root) {
     if (!root) return;
     if (root.nodeType === 3) { swapText(root); return; }
-    if (root.nodeType !== 1 || SKIP[root.nodeName] || root.namespaceURI === 'http://www.w3.org/2000/svg') return;
-    if (!TEST.test(root.textContent)) return;   // quick exit: most redraws contain none of these
-    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), list = [], n;
-    while ((n = w.nextNode())) if (TEST.test(n.data)) list.push(n);
+    if (root.nodeType !== 1 || SKIP[root.nodeName] || root.namespaceURI === 'http://www.w3.org/2000/svg' || root.__sgDone) return;
+    // v1.9: walk elements too, and skip whole subtrees scanned before (re-used tiles, player rows, tile panel).
+    // Anything added inside them later, or text changed in them, arrives as its own mutation and is still swapped.
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: function (x) {
+      if (x.nodeType === 3) return TEST.test(x.data) ? 1 : 3;
+      return (x.__sgDone || SKIP[x.nodeName] || x.namespaceURI === 'http://www.w3.org/2000/svg') ? 2 : 3;
+    } }), list = [], n;
+    while ((n = w.nextNode())) list.push(n);
     for (var i = 0; i < list.length; i++) swapText(list[i]);
+    root.__sgDone = true;
   }
   function start() {
     var css = document.createElement('style');
@@ -104,6 +109,6 @@
       }
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
   }
-  window.SGIcon = { version: '1.8', paths: SG_ICON_PATHS, html: svg, iconize: iconize, scan: scan };
+  window.SGIcon = { version: '1.9', paths: SG_ICON_PATHS, html: svg, iconize: iconize, scan: scan };
   if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
 })();

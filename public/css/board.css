@@ -75,8 +75,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(
 .tile:hover{filter:brightness(1.18);}
 .tile.selected .tile-inner{box-shadow:0 0 0 2px var(--accent),0 0 22px rgba(145,132,217,.45);border-radius:6px;}
 .tile.active-tile .tile-inner{box-shadow:0 0 0 2px var(--gold-glow),0 0 18px rgba(201,160,90,.4);border-radius:6px;}
-.tile.bonus-tile .tile-inner{box-shadow:0 0 0 2px #fff6,0 0 14px rgba(255,255,255,.22);border-radius:6px;animation:bonus-pulse 2.4s ease-in-out infinite;}
-@keyframes bonus-pulse{0%,100%{box-shadow:0 0 0 2px #fff5,0 0 10px rgba(255,255,255,.18);}50%{box-shadow:0 0 0 2px #fffc,0 0 22px rgba(255,255,255,.38);}}
+/* v0.8.5 perf: pulses fade a glow layer instead of animating box-shadow (same look, no per-frame repaint) */
+.tile.bonus-tile .tile-inner{box-shadow:0 0 0 2px #fff5,0 0 10px rgba(255,255,255,.18);border-radius:6px;}
+.tile.bonus-tile .tile-body::before{content:'';position:absolute;inset:0;border-radius:6px;pointer-events:none;z-index:3;box-shadow:0 0 0 2px #fffc,0 0 22px rgba(255,255,255,.38);opacity:0;will-change:opacity;animation:sgGlowPulse 2.4s ease-in-out infinite;}
+@keyframes sgGlowPulse{0%,100%{opacity:0}50%{opacity:1}}
 .tile-synergy-badge{position:absolute;top:2px;right:2px;font-size:8px;line-height:1;opacity:.9;pointer-events:none;z-index:3;text-shadow:0 0 4px #000;}
 .chip-mono-badge{display:inline-block;font-size:9px;margin-left:4px;opacity:.9;vertical-align:middle;}
 .chip-mono-label{font-size:8px;letter-spacing:.03em;opacity:.8;margin-left:2px;}
@@ -174,7 +176,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(
 .player-chip.sanctioned{border-color:#b84a51 !important;box-shadow:0 0 0 1px rgba(224,86,91,.45),0 0 12px rgba(224,86,91,.25);background:rgba(255,236,236,.5);}   /* v0.6.33 */
 .chip-sanc-tag{font-family:'Cinzel',serif;font-size:8px;font-weight:700;letter-spacing:.12em;padding:2px 5px;border-radius:3px;background:#a8434a;color:#fff;margin-left:4px;vertical-align:middle;}
 .chip-dot.sanc{border-radius:50%;box-shadow:0 0 0 2px #e0565b;filter:saturate(.55) brightness(.85);}
-.tile-inner.sx-offer{animation:sxPulse 1.4s ease-in-out infinite;}
+.tile-inner.sx-offer{box-shadow:0 0 0 2px #e0565b,0 0 14px 2px rgba(224,86,91,.55);}
+.tile-body:has(> .tile-inner.sx-offer)::after{content:'';position:absolute;inset:0;border-radius:6px;pointer-events:none;z-index:3;box-shadow:0 0 0 4px #ff8a80,0 0 32px 10px rgba(224,86,91,.85);opacity:0;will-change:opacity;animation:sgGlowPulse 1.4s ease-in-out infinite;}
 .tile-inner.sx-picked{box-shadow:0 0 0 3px #ffb74d,0 0 26px 6px rgba(255,183,77,.7) !important;}
 @keyframes sxPulse{0%,100%{box-shadow:0 0 0 2px #e0565b,0 0 14px 2px rgba(224,86,91,.55)}50%{box-shadow:0 0 0 4px #ff8a80,0 0 32px 10px rgba(224,86,91,.85)}}
 .fortune-num{position:absolute;left:50%;top:50%;z-index:6;pointer-events:none;font-family:'Cinzel',serif;font-weight:900;line-height:1;transform:translate(-50%,-50%) rotate(var(--fr,0deg));}   /* v0.6.35 Fortune */
@@ -249,6 +252,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(
 .mini-card-insp{width:100%;height:140px;border-radius:8px;overflow:hidden;position:relative;}
 
 /* Lobby splash screen */
+/* v0.8.6: lobby idle loop video over the still splash (fades in once playing) */
+.lobby-loop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;opacity:0;transition:opacity .6s ease;pointer-events:none;}
+.lobby-loop.on{opacity:1;}
 .lobby-splash{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px 40px;}
 .lobby-brand{text-align:center;margin-bottom:10px;}
 /* v0.6.25: logo art replaces the text title */
@@ -507,7 +513,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(
 /* v0.6.75: Parry / Aegis / Disarm markers on tile cards */
 .tmc-mark { position:absolute; left:-5px; top:-5px; width:15px; height:15px; border-radius:50%; z-index:5; display:flex; align-items:center; justify-content:center; font-size:8px; line-height:1; }
 .tmc-parry { background:#5a6a80; box-shadow:0 0 6px #8fa0b8cc; }
-.tmc-aegis { background:#b8902a; box-shadow:0 0 9px #ffd77aee; animation:tmcAegis 1.8s ease-in-out infinite; }
+.tmc-aegis { background:#b8902a; box-shadow:0 0 11px #ffd77aee; }   /* v0.8.5 perf: steady glow (was an animated box-shadow) */
 .tmc-disarm { left:auto; right:-5px; top:9px; background:#8a2c2c; box-shadow:0 0 6px #e05252cc; }
 @keyframes tmcAegis { 50% { box-shadow:0 0 14px #ffd77a; } }
 
@@ -515,16 +521,16 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(
 .tile-feral .tmc-card { filter:saturate(.25) brightness(.85); border-style:dashed !important; }
 .tile-feral { position:relative; }
 .feral-chain { position:absolute; left:50%; bottom:-6px; transform:translateX(-50%); font-size:10px; filter:drop-shadow(0 0 3px #000); z-index:6; }
-.chip-phoenix { font-size:12px; filter:drop-shadow(0 0 4px #ff8a3d); animation:chipPhx 1.6s ease-in-out infinite; }
-@keyframes chipPhx { 50% { filter:drop-shadow(0 0 9px #ff8a3d); } }
+.chip-phoenix { font-size:12px; filter:drop-shadow(0 0 6px #ff8a3d); animation:chipPhx 1.6s ease-in-out infinite; }
+@keyframes chipPhx { 50% { opacity:.75; } }   /* v0.8.5 perf: opacity, not an animated filter */
 
 /* v0.6.77: markers big enough to read over a screen-share */
 .tmc-marks { position:absolute; left:50%; top:-15px; transform:translateX(-50%); display:flex; gap:3px; z-index:7; pointer-events:none; }
 .tmc-marks .tmc-mark { position:static; width:28px; height:28px; border-radius:50%; border:2px solid #fff; display:flex; align-items:center; justify-content:center; }
 .tmc-marks .tmc-parry { background:#7a8aa3; box-shadow:0 0 0 1px #000a, 0 0 10px #c8d6ecdd; }
-.tmc-marks .tmc-aegis { background:#d4a020; box-shadow:0 0 0 1px #000a, 0 0 14px #ffd77a; animation:tmcAegis2 1.6s ease-in-out infinite; }
+.tmc-marks .tmc-aegis { background:#d4a020; box-shadow:0 0 0 1px #000a, 0 0 18px #ffd77a; animation:tmcAegis2 1.6s ease-in-out infinite; }
 .tmc-marks .tmc-disarm { background:#b52f2f; box-shadow:0 0 0 1px #000a, 0 0 12px #ff6a6acc; }
-@keyframes tmcAegis2 { 50% { box-shadow:0 0 0 1px #000a, 0 0 24px #ffe7a8; transform:scale(1.08); } }
+@keyframes tmcAegis2 { 50% { transform:scale(1.08); } }   /* v0.8.5 perf: scale only */
 .tile-feral .tmc-card { filter:grayscale(1) brightness(.7) !important; border:2px dashed #e0b060 !important; }
 .feral-ribbon { position:absolute; left:50%; top:40%; transform:translate(-50%,-50%) rotate(-12deg); z-index:7; pointer-events:none;
   padding:2px 10px; font:900 13px Cinzel,serif; letter-spacing:.18em; color:#1a1208; background:linear-gradient(90deg,#e0b060,#ffd98a,#e0b060);
@@ -537,7 +543,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(
 /* top bar: game title centred over the board (the space left of the 330px right rail), not the whole window */
 .tb-title{position:absolute;left:calc((100% - 330px) / 2);top:50%;transform:translate(-50%,-50%);font-family:'Cinzel',serif;font-weight:700;font-size:34px;letter-spacing:.22em;text-transform:uppercase;white-space:nowrap;line-height:1;color:#e8d5b0;text-shadow:0 0 14px rgba(201,160,90,.35),0 2px 3px rgba(0,0,0,.6);pointer-events:none;}
 /* board centre: the dial behind the die */
-.board-dial{position:absolute;left:50%;top:50%;width:450px;height:450px;margin:-225px 0 0 -225px;color:#fff;z-index:0;pointer-events:none;filter:drop-shadow(0 0 6px rgba(0,0,0,.25));}
+.board-dial{position:absolute;left:50%;top:50%;width:450px;height:450px;margin:-225px 0 0 -225px;color:#fff;z-index:0;pointer-events:none;}   /* v0.8.5 perf: shadow moved to the dial's own layers (a filter here re-drew the whole dial every frame) */
 .board-dial svg{width:100%;height:100%;display:block;overflow:visible;}
 .wheel-center > .center-idle{position:relative;z-index:1;}
 /* tokens 0.9 size (scale, not transform: the hop animation owns transform) */
