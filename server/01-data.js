@@ -135,7 +135,7 @@ const NORMALS   = ROSTER.filter(m => !m.isSpecial && !m.rarity);
 // v1.0.147: Iron tier 15✦ → 5✦ (doubles should always feel lucky)
 const WILD_CARD_POOLS = {
   low: [
-    { id:'mend',    name:'Mend',    cost:5, tier:'low',  target:'own_station', desc:'Heal one of your stationed summons for 20 HP' },
+    { id:'mend',    name:'Mend',    cost:5, tier:'low',  target:'own_station', get desc() { return `Heal one of your stationed summons for ${BV(20, 40)} HP`; } },
     { id:'stumble', name:'Stumble', cost:5, tier:'low',  target:'player',      desc:'Curse a target player — they skip their dice roll next turn and move exactly 3 spaces' },
     { id:'delay',   name:'Delay',   cost:5, tier:'low',  target:'player',      desc:'Force a target player to skip their shop phase next turn' },
     { id:'jinx',    name:'Jinx',    cost:5, tier:'low',  target:'player',      desc:"Target player's passive mana income next turn is halved" },
@@ -159,7 +159,7 @@ const WILD_CARD_POOLS = {
   ],
   high: [
     { id:'coup',     name:'Coup',     cost:60, tier:'high', target:'coup',    desc:'Sacrifice one summon from your hand to seize any occupied enemy tile. Their stationed summon defects — it stays on the tile and now fights for you.' },
-    { id:'plague',   name:'Plague',   cost:60, tier:'high', target:'player',  desc:"All of a target player's stationed summons lose 20 HP" },
+    { id:'plague',   name:'Plague',   cost:60, tier:'high', target:'player',  get desc() { return `All of a target player's stationed summons lose ${BV(20, 40)} HP`; } },
     { id:'windfall', name:'Windfall', cost:60, tier:'high', target:'self',    desc:'Your passive mana income next turn is tripled' },
     { id:'shatter',  name:'Shatter',  cost:60, tier:'high', target:'shatter', desc:'Destroy any 2 stationed summons on the board; both tiles go neutral' },
     { id:'flurry',   name:'Flurry',   cost:60, tier:'high', target:'self',    desc:'Your next attack strikes twice: attack, counter, then a second strike' },   // v1.0.151
@@ -319,9 +319,44 @@ function generateRoomCode() {
   return code;
 }
 
+// ─── v1.0.178: BATTLE V3 ─────────────────────────────────────────────────────
+// Host lobby toggle G.battleRules = 'v1' | 'v3' (new rooms default v3; rooms saved before v1.0.178 load as v1).
+// v3: dmg = 50 × (ATK × black die) ÷ (DEF × white die), stats on a 1–10 scale. Plan: claude/BATTLE_V3_PLAN.md.
+// Snapshot of v1 for a full revert: archive/battle-rules-v1/.
+const V3_STATS = {   // [atk, def, hp]
+  void_reaper:[8,2,80], grave_specter:[8,2,80], solar_knight:[8,2,80], nightshard:[8,2,80], sorcerer:[8,2,80], bone_wraith:[8,2,80], razorclaw:[8,2,80], thornling:[8,2,80],
+  spell_wraith:[7,3,80], feral_striker:[7,3,80], briar_sprite:[7,3,80], dawn_striker:[7,3,80],
+  dusk_blade:[7,4,90], radiant_lancer:[7,4,90],
+  high_paladin:[6,5,100], shadow_paladin:[6,5,100], arch_mage:[6,5,100], shade_walker:[6,5,100], pack_hunter:[6,5,100], grove_warden:[6,5,100],
+  runic_duelist:[6,5,100], cursed_revenant:[6,5,100], vine_stalker:[6,5,100], stormtalon:[6,5,100],
+  sunfire_herald:[5,6,100], umbral_stalker:[5,6,100], plague_herald:[5,6,100], mana_weaver:[5,6,100],
+  stoneback:[4,7,110], moss_golem:[4,7,110],
+  death_knight:[5,7,150], dawnguard:[4,8,150], void_sentinel:[4,8,150], rune_priestess:[4,8,150], iron_hide:[3,9,150], ancient_oak:[3,9,150],
+  luminar_operative:[7,7,120], verdant_sorcerer:[7,7,120], hex_stalker:[8,6,120],
+  red_dragon:[10,5,120], succubus:[9,6,120], arcane_arbiter:[8,7,120], demon_lord:[9,6,150], ardent_saint:[6,9,140], world_tree:[4,11,140],
+  mana_refinery:[0,2,60], weapon_smith:[0,2,60], forge:[0,2,60], field_medic:[0,2,60],
+};
+// v1.0.179: v3 type advantage = +2 ATK on the strike, disadvantage = −2 ATK (min 1). v1 keeps ×2 / ×0.5.
+const V3_TYPE_ATK = 3;   // v1.0.181: ±3 (playtest 2: weak-matchup one-shots too common at ±2)
+function v3TypeAtk(atk, typeMod) { if (atk <= 0 || typeMod === 1) return atk; return typeMod > 1 ? atk + V3_TYPE_ATK : Math.max(1, atk - V3_TYPE_ATK); }
+function isV3() { return !!(typeof G !== 'undefined' && G && G.battleRules === 'v3'); }
+function BV(v1, v3) { return isV3() ? v3 : v1; }   // pick a flat number by battle rules
+// v3 scale for flat ATK / DEF bonuses: the big ±5 auras (and Moss Golem) → ×0.2 (±1), everything else → ×0.25
+const V3_AURA_SCALE = 0.2, V3_STACK_SCALE = 0.25;
+// Base stats for a summon under a rule set (keeps damage taken as a fraction of max HP when switching)
+function ruleStats(m, rules) {
+  const t = ROSTER.find(r => r.id === m.id); if (!t) return m;
+  const v = rules === 'v3' ? V3_STATS[m.id] : null;
+  const atk = v ? v[0] : t.atk, def = v ? v[1] : t.def, maxHp = v ? v[2] : t.maxHp;
+  const frac = m.maxHp ? m.hp / m.maxHp : 1;
+  return Object.assign(m, { atk, def, maxHp, hp: Math.max(1, Math.round(maxHp * frac)) });
+}
+function rosterView(t) { return isV3() ? ruleStats({ ...t }, 'v3') : t; }
+
 function makeSummon(templateId) {
-  const t = ROSTER.find(r => r.id === templateId);
-  if (!t) throw new Error('unknown summon: ' + templateId);
+  const t0 = ROSTER.find(r => r.id === templateId);
+  if (!t0) throw new Error('unknown summon: ' + templateId);
+  const t = rosterView(t0);
   return {
     ...t,
     iid: ++_iid,
@@ -372,16 +407,16 @@ function shuffle(arr) {
 function pickShopOffers() {
   const pool = [...NORMALS];
   shuffle(pool);
-  const offers = pool.slice(0, 5).map(m => ({ ...m, iid: ++_iid }));
+  const offers = pool.slice(0, 5).map(m => ({ ...rosterView(m), iid: ++_iid }));
   // ~10% chance: replace one slot with a rare dual-element monster
   if (RARES.length > 0 && Math.random() < 0.10) {
     const rare = RARES[rand(0, RARES.length - 1)];
-    offers[rand(0, 4)] = { ...rare, iid: ++_iid };
+    offers[rand(0, 4)] = { ...rosterView(rare), iid: ++_iid };
   }
   // ~10% chance: replace one slot with a support card (independent roll)
   if (SUPPORTS.length > 0 && Math.random() < 0.10) {
     const sup = SUPPORTS[rand(0, SUPPORTS.length - 1)];
-    offers[rand(0, 4)] = { ...sup, iid: ++_iid };
+    offers[rand(0, 4)] = { ...rosterView(sup), iid: ++_iid };
   }
   return offers;
 }

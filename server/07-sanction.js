@@ -32,7 +32,7 @@ function tickDoom() {
     if (f !== -3) continue;
     const m = t.summonInstance;
     const before = m.hp;
-    m.hp = Math.max(1, m.hp - FORTUNE['-3'].doom);
+    m.hp = Math.max(1, m.hp - BV(FORTUNE['-3'].doom, 10));
     if (m.hp < before) log(`☠ Doom: ${m.name} on tile ${t.pos} loses ${before - m.hp} HP (${m.hp}/${m.maxHp})`);
   }
 }
@@ -50,13 +50,13 @@ function pushNotification(pl, n) {
 const OMENS = {
   saints_ward:       { name: "Saint's Ward",      kind: 'blessing', desc: '+20% DEF on this tile' },
   kindled_blade:     { name: 'Kindled Blade',     kind: 'blessing', desc: "+20% damage on this summon's next strike" },
-  mercys_touch:      { name: "Mercy's Touch",     kind: 'blessing', desc: 'Heals the summon 15 HP now' },
+  mercys_touch:      { name: "Mercy's Touch",     kind: 'blessing', get desc() { return `Heals the summon ${BV(15, 30)} HP now`; } },
   golden_tithe:      { name: 'Golden Tithe',      kind: 'blessing', desc: "This tile's Gen ×2 at its owner's next income" },
   veil_of_stillness: { name: 'Veil of Stillness', kind: 'blessing', desc: "Can't be attacked — landing here just ends the move", weight: 0.5 },
-  echoing_hymn:      { name: 'Echoing Hymn',      kind: 'blessing', desc: 'If attacked, the attacker takes 8 damage before the battle' },
+  echoing_hymn:      { name: 'Echoing Hymn',      kind: 'blessing', get desc() { return `If attacked, the attacker takes ${BV(8, 15)} damage before the battle`; } },
   withering_brand:   { name: 'Withering Brand',   kind: 'curse',    desc: '−20% DEF on this tile' },
   hollow_hunger:     { name: 'Hollow Hunger',     kind: 'curse',    desc: "This tile's Gen is 0 at its owner's next income" },
-  bleeding_sigil:    { name: 'Bleeding Sigil',    kind: 'curse',    desc: 'Summon loses 5 HP at the start of each turn (never below 1)' },
+  bleeding_sigil:    { name: 'Bleeding Sigil',    kind: 'curse',    get desc() { return `Summon loses ${BV(5, 10)} HP at the start of each turn (never below 1)`; } },
   shackled_will:     { name: 'Shackled Will',     kind: 'curse',    desc: "This summon's counter-strike deals half damage" },
   toll_of_the_bell:  { name: 'Toll of the Bell',  kind: 'curse',    desc: 'Owner pays 5✦ whenever a rival lands here (fight or retreat)' },
   betrayers_mark:    { name: "Betrayer's Mark",   kind: 'curse',    desc: 'If the tile is taken, the attacker gets +5✦' },
@@ -95,7 +95,7 @@ function omenTurnStart(playerIdx) {
     const o = tileOmen(t); if (!o) continue;
     if (o.byIdx === playerIdx) { log(`🔮 ${OMENS[o.id].name} fades from tile ${t.pos}`); t.omen = null; continue; }
     if (o.id === 'bleeding_sigil') {
-      const m = t.summonInstance, b = m.hp; m.hp = Math.max(1, m.hp - 5);
+      const m = t.summonInstance, b = m.hp; m.hp = Math.max(1, m.hp - BV(5, 10));
       if (m.hp < b) log(`🩸 Bleeding Sigil: ${m.name} on tile ${t.pos} loses ${b - m.hp} HP (${m.hp}/${m.maxHp})`);
     }
   }

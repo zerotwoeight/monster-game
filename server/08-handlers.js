@@ -268,7 +268,7 @@ const handlers = {
     const prev = tileOmen(tile);
     tile.omen = { id, byIdx: p.idx, ownerIdx: tile.ownerId, iid: tile.summonInstance.iid, placedTurn: G.turnCount };
     let healed = 0;
-    if (id === 'mercys_touch') { const m = tile.summonInstance; healed = Math.min(15, m.maxHp - m.hp); m.hp += healed; }
+    if (id === 'mercys_touch') { const m = tile.summonInstance; healed = Math.min(BV(15, 30), m.maxHp - m.hp); m.hp += healed; }
     const owner = G.players[tile.ownerId];
     log(`🔮 ${p.name} places ${OMENS[id].name} (${OMENS[id].kind}) on ${owner ? owner.name + "'s" : 'a'} tile ${tile.pos}${prev ? ` — replaces ${OMENS[prev.id].name}` : ''}${healed ? ` · heals ${healed} HP` : ''}`);
     // v1.0.121: the tile's owner gets a notice once the board has revealed it (delivered in advanceTurn)
@@ -342,6 +342,17 @@ const handlers = {
     broadcast();
   },
 
+  // v1.0.178: host-only lobby toggle — battle rules v1 / v3. Re-applies base stats to every hand (dealt at join).
+  set_battle_rules(ws, conn, data) {
+    if (!G || G.phase !== 'lobby') return sendError(ws, 'Not in lobby');
+    if (!conn.isBoard || conn.isSpectator) return sendError(ws, 'Only the host can change battle rules');
+    G.battleRules = (data && data.rules === 'v1') ? 'v1' : 'v3';
+    G.battleDice = true;   // both rule sets use the battle dice
+    for (const p of G.players) for (const m of (p.hand || [])) ruleStats(m, G.battleRules);
+    log(`⚙ Battle rules: ${G.battleRules}`);
+    broadcast();
+  },
+
   // v1.0.161: the host board has shown every battle die landing plus the hold → start the fight now
   battle_dice_settled(ws, conn, data) {
     if (!conn.isBoard || conn.isSpectator || !G) return;
@@ -389,7 +400,10 @@ const handlers = {
     if (data && data.roundLimit && [10,20,30].includes(Number(data.roundLimit))) {
       G.roundLimit = Number(data.roundLimit);
     }
-    log(`🎮 Game started! ${G.roundLimit} rounds per player`);
+    if (G.battleRules !== 'v1') G.battleRules = 'v3';   // v1.0.178
+    if (G.battleRules === 'v3') G.battleDice = true;
+    for (const p of G.players) for (const m of (p.hand || [])) ruleStats(m, G.battleRules);
+    log(`🎮 Game started! ${G.roundLimit} rounds per player · battle rules ${G.battleRules}`);
     startSetupPhase();
   },
 
@@ -829,17 +843,17 @@ const handlers = {
     // Weapon Smith aura — +5 ATK to attacker per copy IN HAND of attacker (stacks, per xlsx)
     const weaponSmithCount = p.hand.filter(m => m.id === 'weapon_smith').length;
     if (weaponSmithCount > 0) {
-      attM.atk += weaponSmithCount * 5;
+      attM.atk += weaponSmithCount * BV(5, 1);
       log(`⚒️ Weapon Smith ×${weaponSmithCount}: ${attM.name} ATK → ${attM.atk}`);
-      fx('att', 'Weapon Smith', `${weaponSmithCount} in hand: +${weaponSmithCount * 5} ATK`, `+${weaponSmithCount * 5} ATK`, 'good');
+      fx('att', 'Weapon Smith', `${weaponSmithCount} in hand: +${weaponSmithCount * BV(5, 1)} ATK`, `+${weaponSmithCount * BV(5, 1)} ATK`, 'good');
     }
 
     // Forge aura — +5 DEF to defender per copy stationed by defending player (stacks)
     const forgeCount = G.board.filter(t => t.ownerId === tile.ownerId && t.summonInstance && t.summonInstance.id === 'forge').length;
     if (forgeCount > 0) {
-      defM.def += forgeCount * 5;
+      defM.def += forgeCount * BV(5, 1);
       log(`🔩 Forge ×${forgeCount}: ${defM.name} DEF → ${defM.def}`);
-      fx('def', 'Forge', `${forgeCount} stationed: +${forgeCount * 5} DEF`, `+${forgeCount * 5} DEF`, 'good');
+      fx('def', 'Forge', `${forgeCount} stationed: +${forgeCount * BV(5, 1)} DEF`, `+${forgeCount * BV(5, 1)} DEF`, 'good');
     }
 
     // v1.0.119: Omens on the defending tile
@@ -848,14 +862,14 @@ const handlers = {
       const O = OMENS[_om.id];
       if (_om.id === 'saints_ward' || _om.id === 'withering_brand') {
         const d0 = defM.def, up = _om.id === 'saints_ward';
-        defM.def = Math.max(0, Math.round(defM.def * (up ? 1.2 : 0.8)));
+        defM.def = Math.max(0, isV3() ? +(defM.def * (up ? 1.2 : 0.8)).toFixed(2) : Math.round(defM.def * (up ? 1.2 : 0.8)));
         log(`🔮 ${O.name}: ${defM.name} DEF ${d0} → ${defM.def}`);
         fx('def', `${O.name} (Omen)`, `${up ? '+' : '−'}20% DEF on this tile`, `${up ? '+' : '−'}20% DEF`, up ? 'good' : 'bad');
       }
       if (_om.id === 'kindled_blade') { defM._kindled = true; }
       if (_om.id === 'shackled_will') { defM._shackled = true; }
       if (_om.id === 'echoing_hymn') {
-        const h0 = attM.hp; attM.hp = Math.max(1, attM.hp - 8);
+        const h0 = attM.hp; attM.hp = Math.max(1, attM.hp - BV(8, 15));
         log(`🎶 Echoing Hymn: ${attM.name} takes ${h0 - attM.hp} damage before the battle`);
         fx('att', 'Echoing Hymn (Omen)', `Took ${h0 - attM.hp} damage before the battle`, `−${h0 - attM.hp} HP`, 'bad');
       }
@@ -894,9 +908,12 @@ const handlers = {
     G.lastBattle = {
       attackerIdx: G.currentPlayer,
       defOwnerIdx: tile.ownerId,
-      attM: { name:attM.name, type:attM.type, atk:attM.atk, def:attM.def, id:attM.id, isSpecial:attM.isSpecial||false, hp:attM.hp, maxHp:attM.maxHp, cost:attM.cost, gen:attM.gen, claimFee:claimFee(attM), rarity:attM.rarity||null, type2:attM.type2||null, arch:attM.arch||null, supportDesc:attM.supportDesc||null },   // v1.0.154: full data for the shared card
-      defM: { name:defM.name, type:defM.type, atk:defM.atk, def:defM.def, id:defM.id, isSpecial:defM.isSpecial||false, hp:defM.hp, maxHp:defM.maxHp, cost:defM.cost, gen:defM.gen, claimFee:claimFee(defM), rarity:defM.rarity||null, type2:defM.type2||null, arch:defM.arch||null, supportDesc:defM.supportDesc||null },   // v1.0.154: full data for the shared card
-      atkDmg, defDmg, outcome,
+      attM: { name:attM.name, type:attM.type, atk:+(+attM.atk).toFixed(1), def:+(+attM.def).toFixed(1), id:attM.id, isSpecial:attM.isSpecial||false, hp:Math.max(0, attM.hp), maxHp:attM.maxHp, cost:attM.cost, gen:attM.gen, claimFee:claimFee(attM), rarity:attM.rarity||null, type2:attM.type2||null, arch:attM.arch||null, supportDesc:attM.supportDesc||null },   // v1.0.154: full data for the shared card
+      defM: { name:defM.name, type:defM.type, atk:+(+defM.atk).toFixed(1), def:+(+defM.def).toFixed(1), id:defM.id, isSpecial:defM.isSpecial||false, hp:Math.max(0, defM.hp), maxHp:defM.maxHp, cost:defM.cost, gen:defM.gen, claimFee:claimFee(defM), rarity:defM.rarity||null, type2:defM.type2||null, arch:defM.arch||null, supportDesc:defM.supportDesc||null },   // v1.0.154: full data for the shared card
+      // v1.0.179: atkDmg / defDmg capped at the HP the target had (HP bars animate from these); v1.0.180: clients SHOW the raw hit (atkDmgRaw / defDmgRaw) with OVERKILL!
+      atkDmg: Math.min(atkDmg, Math.max(0, _defHpBefore)), defDmg: Math.min(defDmg, Math.max(0, _attHpBefore)), outcome,
+      atkDmgRaw: atkDmg, defDmgRaw: defDmg,
+      overkill: { att: atkDmg >= 2 * _defHpBefore, def: defDmg >= 2 * _attHpBefore },
       attHpBefore: _attHpBefore, defHpBefore: _defHpBefore,
       attManaDelta: _attDelta,
       defManaDelta: _defDelta,
@@ -1015,7 +1032,7 @@ const handlers = {
     if (!m) return sendError(ws, 'No summon to heal');
     if (m.hp >= m.maxHp) return sendError(ws, 'Already at full HP');
     if (p.mana < 5) return sendError(ws, 'Need 5✦ to heal');
-    const healed = Math.min(20, m.maxHp - m.hp);
+    const healed = Math.min(BV(20, 40), m.maxHp - m.hp);
     p.mana -= 5;
     m.hp += healed;
     p.healCount++;
@@ -1115,7 +1132,7 @@ const handlers = {
     if (_healJustDone()) return;   // v1.0.160: already healed, the turn is about to move on (double tap / bot double send)
     const p = G.players[G.currentPlayer];
     const SHRINE_COST = 10;
-    const SHRINE_HEAL = 10;
+    const SHRINE_HEAL = BV(10, 25);
     if (p.mana < SHRINE_COST) return sendError(ws, 'Not enough Mana (need 10 ✦)');
     p.mana -= SHRINE_COST;
     let healed = 0;
@@ -1164,7 +1181,7 @@ const handlers = {
     if (missing <= 0) return sendError(ws, 'Summon already at full HP');
     const chest = G.pendingChest;
     let healed = 0;
-    if (chest.tier === 'Minor')       healed = Math.min(missing, 15);
+    if (chest.tier === 'Minor')       healed = Math.min(missing, BV(15, 30));
     else if (chest.tier === 'Major')  healed = Math.floor(missing * 0.5);
     else                              healed = missing;
     m.hp += healed;
@@ -1477,7 +1494,7 @@ const handlers = {
       const tile = G.board[data.tilePos];
       if (!tile || tile.ownerId !== G.currentPlayer || !tile.summonInstance) return sendError(ws, 'Invalid tile');
       const m = tile.summonInstance;
-      const healed = Math.min(20, m.maxHp - m.hp);
+      const healed = Math.min(BV(20, 40), m.maxHp - m.hp);
       m.hp += healed;
       log(`🃏 Mend healed ${m.name} for ${healed} HP`);
       _wcPlayed('mend', { tilePos: data.tilePos });
@@ -1532,12 +1549,12 @@ const handlers = {
         let hit = 0;
         for (const t of G.board) {
           if (t.ownerId === targetIdx && t.summonInstance) {
-            t.summonInstance.hp = Math.max(1, t.summonInstance.hp - 20);   // v1.0.103: was 15
+            t.summonInstance.hp = Math.max(1, t.summonInstance.hp - BV(20, 40));   // v1.0.103: was 15
             hit++;
           }
         }
-        if (hit > 0) notifyTarget('plague', 'Plague', `All ${hit} of your stationed summon${hit!==1?'s':''} each lost 20 HP.`, 'high');
-        log(`🃏 Plague — ${target.name}'s ${hit} summon${hit!==1?'s':''} each lose 20 HP`);
+        if (hit > 0) notifyTarget('plague', 'Plague', `All ${hit} of your stationed summon${hit!==1?'s':''} each lost ${BV(20, 40)} HP.`, 'high');
+        log(`🃏 Plague — ${target.name}'s ${hit} summon${hit!==1?'s':''} each lose ${BV(20, 40)} HP`);
       }
       if (pending.cardId === 'poach') {
         if (target.hand.length === 0) {

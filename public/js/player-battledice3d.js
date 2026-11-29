@@ -1,4 +1,4 @@
-// player-battledice3d.js v1.0 (2026-11-15, player v0.5.71: IN THE GAME, loaded by player.html) · v0.3 (ATK / DEF wording, top margin 88) · v0.2 (2026-11-15; v0.2 = top-aligned: header and tray stay put, callouts only add below) · v0.1 (2026-11-15) — BATTLE DICE ON THE PHONE, 3D version. Also used by /player-dice-lab.html.
+// player-battledice3d.js v1.1 (2026-11-28, player v0.5.85: v3 shows ATK ×N / DEF ×N) · v1.0 (2026-11-15, player v0.5.71: IN THE GAME, loaded by player.html) · v0.3 (ATK / DEF wording, top margin 88) · v0.2 (2026-11-15; v0.2 = top-aligned: header and tray stay put, callouts only add below) · v0.1 (2026-11-15) — BATTLE DICE ON THE PHONE, 3D version. Also used by /player-dice-lab.html.
 // Replaces player-battledice.js (v1.0) when it goes into the game. Same server messages (G.battleRoll, roll_battle_dice).
 // The movement roll's felt tray, with a black die (your hit) and a white die (the hit you take), numbers on the faces.
 // Tap the tray → the dice shake while the server rolls → they tumble in and land → one callout per die under the tray.
@@ -121,7 +121,7 @@ window.PBD3 = PBD3;   // the Phone Dice Lab reads and tunes it
     const tone = d === 0 ? 'neu' : white ? (d < 0 ? 'good' : 'bad') : (d > 0 ? 'good' : 'bad');
     const val = d === 0 ? 'no change' : (white ? 'takes ' : '') + (d > 0 ? '+' : '−') + Math.abs(d) + '%';
     const chip = `<span class="pbd3-chip" style="${white ? 'background:#f2efe6;color:#15131f;border:2px solid #c9c4b4' : 'background:#15131f;color:#f2efe6;border:2px solid #7a6fc0'}">${v}</span>`;
-    return `<div class="bfx ${tone}">${chip}<div class="bfx-main"><div class="bfx-name">${word}</div><div class="bfx-text">${white ? 'DEF' : 'ATK'} ×${m}</div></div><div class="bfx-val">${val}</div></div>`;
+    return `<div class="bfx ${tone}">${chip}<div class="bfx-main"><div class="bfx-name">${word}</div><div class="bfx-text">${white ? 'DEF' : 'ATK'} ×${(G && G.battleRules === 'v3') ? v : m}</div></div><div class="bfx-val">${val}</div></div>`;
   }
   function showCallouts(mine) {
     const box = el.querySelector('#pbd3-co'); if (!box) return; box.innerHTML = '';

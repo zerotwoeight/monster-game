@@ -1,3 +1,4 @@
+// v0.5.88: type badges read Strong / Weak (no multiplier).
 // player-cards.js: split from the inline page script (L2). Loaded in order by player.html; all files share one global scope.
 // v0.5.65: renderCard() + WC_DISARM_SVG moved to the shared /js/card.js (board uses it too).
 
@@ -82,8 +83,8 @@ function typeEff(atkMon, defType) {
   const mod1 = TYPE_STRONG[t1]===defType ? 2 : TYPE_WEAK[t1]===defType ? 0.5 : 1;
   const mod2 = t2 ? (TYPE_STRONG[t2]===defType ? 2 : TYPE_WEAK[t2]===defType ? 0.5 : 1) : mod1;
   const best = Math.max(mod1, mod2); // mirrors server typeMultiplier Math.max() logic
-  if (best >= 2)   return {label:'2× Strong', cls:'strong'};
-  if (best <= 0.5) return {label:'½× Weak',   cls:'weak'};
+  if (best >= 2)   return {label:'Strong', cls:'strong'};
+  if (best <= 0.5) return {label:'Weak',   cls:'weak'};
   return {label:'1× Neutral', cls:'neutral'};
 }
 

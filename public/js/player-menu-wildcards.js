@@ -30,7 +30,7 @@ function _showMenuWheel(on) {
   if (!w) return;
   if (on) {
     w.innerHTML = `<div class="gm-wheel-title">Element Wheel</div><div class="help-wheel-wrap" id="gm-wheel-svg"></div>
-      <div class="help-wheel-caption">Arrows point at what each element beats: <strong style="color:#e8e4f4">2×</strong> damage.<br>Hit the other way: <strong style="color:#e8e4f4">½×</strong>.</div>`;
+      <div class="help-wheel-caption">Arrows point at what each element is <strong style="color:#e8e4f4">Strong</strong> against.<br>The other way round it is <strong style="color:#e8e4f4">Weak</strong>.</div>`;
     buildHelpWheel('gm-wheel-svg', 250);
     w.style.display = '';
   } else { w.style.display = 'none'; w.innerHTML = ''; }
@@ -140,6 +140,14 @@ function toggleHelp() {
   const o = document.getElementById('help-overlay');
   const visible = o.classList.toggle('visible');
   if (visible) buildHelpWheel();
+  if (visible) {   // v0.5.88: v3 type ±3 ATK, Strong / Weak wording · v0.5.86: v3 type ±2 ATK · v0.5.85: Battle text follows the lobby Battle Rules (server v1.0.178)
+    const v3 = !(G && G.battleRules === 'v1');
+    const d = document.getElementById('help-dmg');
+    if (d) d.innerHTML = v3
+      ? '<b style="color:var(--text)">Damage</b>: both players roll two dice. Your <b>power</b> is your ATK × your black die Their <b>guard</b> is their DEF × their white die. Damage = 50 × power ÷ guard. Element matchup: Strong +3 ATK, Weak −3 ATK. Hit with twice their guard and a 100 HP summon falls in one blow. Summons with 0 ATK never strike back.'
+      : '<b style="color:var(--text)">Damage</b>: your ATK minus their DEF, times the type modifier (minimum 1). Both players roll: the black die is the hit you deal and the white die is the hit you take.';
+    document.querySelectorAll('.help-heal').forEach(e => { e.textContent = v3 ? '40' : '20'; });
+  }
 }
 
 function buildHelpWheel(targetId, size) {
@@ -189,7 +197,7 @@ function buildHelpWheel(targetId, size) {
     <defs>${defs}</defs>
     ${arrows}
     ${nodes}
-    <text x="${cx}" y="${cy+4}" text-anchor="middle" font-size="8" fill="rgba(255,255,255,.18)" font-family="Inter,sans-serif">2× clockwise</text>
+    <text x="${cx}" y="${cy+4}" text-anchor="middle" font-size="8" fill="rgba(255,255,255,.18)" font-family="Inter,sans-serif">Strong ➜ clockwise</text>
   </svg>`;
 }
 

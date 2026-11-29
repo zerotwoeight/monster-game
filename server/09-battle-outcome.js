@@ -50,8 +50,8 @@ function _onBattleWin(m, ctx) {
   const ad = m.abilityData;
   const side = ctx === 'attack' ? 'att' : 'def';
   if (m.id === 'dawn_striker') {                       // Soulmend
-    const healed = Math.min(8, m.maxHp - m.hp);
-    m.hp = Math.min(m.maxHp, m.hp + 8);
+    const healed = Math.min(BV(8, 15), m.maxHp - m.hp);
+    m.hp = Math.min(m.maxHp, m.hp + BV(8, 15));
     log(`🌅 Soulmend: Dawn Striker heals ${healed} HP on ${ctx} win (now ${m.hp}/${m.maxHp})`);
     fx(side, 'Soulmend', `Healed ${healed} HP after winning`, `+${healed} HP`, 'good');
   }
@@ -81,9 +81,9 @@ function _onSurvive(m, ctx, side) {
     fx(side, 'Undead Resilience', `Survived: +2 DEF permanently (${m.abilityData.cursedRevenantSurvivals} survivals)`, '+2 DEF', 'good');
   }
   if (m.id === 'iron_hide') {                          // Hardened Shell
-    m.maxHp += 3; m.hp += 3;
-    log(`🦏 Hardened Shell: Iron Hide survives ${ctx}! +3 maxHp permanently (now ${m.hp}/${m.maxHp})`);
-    fx(side, 'Hardened Shell', `Survived: +3 max HP permanently (now ${m.maxHp})`, '+3 max HP', 'good');
+    m.maxHp += BV(3, 8); m.hp += BV(3, 8);
+    log(`🦏 Hardened Shell: Iron Hide survives ${ctx}! +${BV(3, 8)} maxHp permanently (now ${m.hp}/${m.maxHp})`);
+    fx(side, 'Hardened Shell', `Survived: +${BV(3, 8)} max HP permanently (now ${m.maxHp})`, `+${BV(3, 8)} max HP`, 'good');
   }
 }
 
@@ -171,16 +171,16 @@ function _applyBattleOutcome(outcome, attPlayer, attM, defPlayer, defM, tile, ti
 
     // Defender on-death effects (hit the attacker)
     if (defM.id === 'bone_wraith') {                   // Death Rattle
-      log(`💀 Death Rattle: Bone Wraith's death deals 12 damage to ${attM.name} (now ${attM.hp - 12}/${attM.maxHp})`);
-      fx('def', 'Death Rattle', `Dealt 12 damage to ${attM.name} on death`, '12 dmg', 'good');
-      _deathEffectDamage(attM, attPlayer, defPlayer, tile, tilePos, 12, '💀 Death Rattle', 'att', 'Death Rattle', defM.name);
+      log(`💀 Death Rattle: Bone Wraith's death deals ${BV(12, 25)} damage to ${attM.name} (now ${attM.hp - BV(12, 25)}/${attM.maxHp})`);
+      fx('def', 'Death Rattle', `Dealt ${BV(12, 25)} damage to ${attM.name} on death`, `${BV(12, 25)} dmg`, 'good');
+      _deathEffectDamage(attM, attPlayer, defPlayer, tile, tilePos, BV(12, 25), '💀 Death Rattle', 'att', 'Death Rattle', defM.name);
     }
     if (defM.id === 'thornling') {                     // Thorn Burst
       _convertTile(tile, 'Nature', 'Thorn Burst');
       fx('def', 'Thorn Burst', `Tile ${tilePos} became Nature`, '→ Nature', 'good');
-      log(`🌿 Thorn Burst: Thornling's death deals 8 damage to ${attM.name} and tile ${tilePos} becomes Nature!`);
-      fx('def', 'Thorn Burst', `Dealt 8 damage to ${attM.name} on death`, '8 dmg', 'good');
-      _deathEffectDamage(attM, attPlayer, defPlayer, tile, tilePos, 8, '🌿 Thorn Burst', 'att', 'Thorn Burst', defM.name);
+      log(`🌿 Thorn Burst: Thornling's death deals ${BV(8, 15)} damage to ${attM.name} and tile ${tilePos} becomes Nature!`);
+      fx('def', 'Thorn Burst', `Dealt ${BV(8, 15)} damage to ${attM.name} on death`, `${BV(8, 15)} dmg`, 'good');
+      _deathEffectDamage(attM, attPlayer, defPlayer, tile, tilePos, BV(8, 15), '🌿 Thorn Burst', 'att', 'Thorn Burst', defM.name);
     }
 
     if (attM.id === 'succubus') {                      // Mana Drain
@@ -204,9 +204,9 @@ function _applyBattleOutcome(outcome, attPlayer, attM, defPlayer, defM, tile, ti
 
 
     if (attM.id === 'bone_wraith') {                   // Death Rattle hits the defender
-      log(`💀 Death Rattle: Bone Wraith's death deals 12 damage to ${defM.name} (now ${defM.hp - 12}/${defM.maxHp})`);
-      fx('att', 'Death Rattle', `Dealt 12 damage to ${defM.name} on death`, '12 dmg', 'good');
-      _deathEffectDamage(defM, defPlayer, attPlayer, tile, tilePos, 12, '💀 Death Rattle', 'def', 'Death Rattle', attM.name);
+      log(`💀 Death Rattle: Bone Wraith's death deals ${BV(12, 25)} damage to ${defM.name} (now ${defM.hp - BV(12, 25)}/${defM.maxHp})`);
+      fx('att', 'Death Rattle', `Dealt ${BV(12, 25)} damage to ${defM.name} on death`, `${BV(12, 25)} dmg`, 'good');
+      _deathEffectDamage(defM, defPlayer, attPlayer, tile, tilePos, BV(12, 25), '💀 Death Rattle', 'def', 'Death Rattle', attM.name);
     }
   } else if (outcome === 'mutual') {
     attPlayer.hand = attPlayer.hand.filter(m => m.iid !== attM.iid);
@@ -232,10 +232,10 @@ function _applyBattleOutcome(outcome, attPlayer, attM, defPlayer, defM, tile, ti
       victim.abilityData = victim.abilityData || {};
       if (victim.abilityData.shadeWalkerCurse > 0) return;
       victim.abilityData.shadeWalkerCurse = 2;
-      victim.abilityData.shadeWalkerCurseAmt = 5;
-      log(`🌑 Cursed Touch: Shade Walker curses ${victim.name} — 5 HP per turn for 2 turns (follows the monster)`);
-      fx(side, 'Cursed Touch', `Cursed ${victim.name}: 5 HP per turn for 2 turns`, 'curse', 'good');
-      fx(victimSide, 'Cursed Touch', `${victim.name} is cursed: −5 HP per turn for 2 turns`, 'curse', 'bad');
+      victim.abilityData.shadeWalkerCurseAmt = BV(5, 10);
+      log(`🌑 Cursed Touch: Shade Walker curses ${victim.name} — ${BV(5, 10)} HP per turn for 2 turns (follows the monster)`);
+      fx(side, 'Cursed Touch', `Cursed ${victim.name}: ${BV(5, 10)} HP per turn for 2 turns`, 'curse', 'good');
+      fx(victimSide, 'Cursed Touch', `${victim.name} is cursed: −${BV(5, 10)} HP per turn for 2 turns`, 'curse', 'bad');
     };
     if (attM.id === 'shade_walker') _curse(defM, 'att', 'def');
     if (defM.id === 'shade_walker') _curse(attM, 'def', 'att');

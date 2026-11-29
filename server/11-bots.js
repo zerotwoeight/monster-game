@@ -259,7 +259,23 @@ function botBattleOdds(p, attM, tile) {
   try { if (omenIs(tile, 'shackled_will')) dMul *= 0.5; } catch {}
   if (fort >= 2) dMul *= 1 + 0.1 * (fort - 1);
   const dBase = Math.max(1, dAtk - aE.def), dType = typeMultiplier(defM, attM);
-  const hymn = (() => { try { return omenIs(tile, 'echoing_hymn') ? 8 : 0; } catch { return 0; } })();
+  const hymn = (() => { try { return omenIs(tile, 'echoing_hymn') ? BV(8, 15) : 0; } catch { return 0; } })();
+  if (isV3()) {   // v1.0.178: Battle v3 — enumerate all four dice (6^4)
+    const gD = Math.max(1, dE.def * tEff * fortDef * omenDef), gA = Math.max(1, aE.def);
+    const dAtk3 = (home ? dE.atk * HOME_ATK_BONUS : dE.atk) * (owner && owner.wcEffects && owner.wcEffects.rattle ? 0.5 : 1);
+    const attHp3 = Math.max(1, attM.hp - hymn), storm = defM.id === 'stormtalon';
+    let W3 = 0, L3 = 0, S3 = 0;
+    for (let ab = 1; ab <= 6; ab++) for (let dw = 1; dw <= 6; dw++) for (let db = 1; db <= 6; db++) for (let aw = 1; aw <= 6; aw++) {
+      const aD = aE.atk > 0 ? Math.max(1, Math.round(50 * v3TypeAtk(aE.atk, aType) * ab / (gD * dw) * aMul)) : 0;
+      const dD = dAtk3 > 0 ? Math.max(1, Math.round(50 * v3TypeAtk(dAtk3, dType) * db / (gA * aw) * dMul)) : 0;
+      if (storm && dD >= attHp3) { L3++; continue; }
+      const left = storm ? attHp3 - dD : attHp3;
+      if (aD >= defM.hp) { W3++; continue; }
+      if (!storm && dD >= left) { L3++; continue; }
+      S3++;
+    }
+    return { win: W3 / 1296, loss: L3 / 1296, stale: S3 / 1296 };
+  }
   const attHp = Math.max(1, attM.hp - hymn);
   const stormFirst = defM.id === 'stormtalon';
   let win = 0, loss = 0, stale = 0;
@@ -460,7 +476,7 @@ function botClaim(p) {
   if (!cands.length) return botDo(p, 'skip_claim');
   const els = _setElements(p);
   const b = _best(cands, m => {
-    let s = _homeMatch(m, t.element) * 8 + (w.likes[m.arch] || 0) - claimFee(m) * 0.4 + m.hp / 12 + m.def / 3;
+    let s = _homeMatch(m, t.element) * 8 + (w.likes[m.arch] || 0) - claimFee(m) * 0.4 + (isV3() ? m.hp / 30 + m.def * 0.6 : m.hp / 12 + m.def / 3);   // v1.0.178
     if (m.arch === 'assailant') s -= 4;          // glass cannons are poor tile holders
     if (m.isSpecial) s += 10;
     if (w.mono && m.type && !els.includes(m.type)) s -= 3;

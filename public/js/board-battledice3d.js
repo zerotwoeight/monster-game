@@ -1,4 +1,4 @@
-// board-battledice3d.js v1.2 (2026-11-15, board v0.7.2; v1.2 = callouts read Attack / Defense, ATK / DEF like the phone) · v1.1 (2026-11-15, board v0.7.1, server v1.0.161; v1.1 = the board tells the server when every die has landed + holdMs, and only then does the fight start) · v1.0 (board v0.7.0) — 3D BATTLE DICE, in the game. Values PINNED 2026-11-15 from the Battle Lab.
+// board-battledice3d.js v1.3 (2026-11-28, board v0.8.7: v3 shows ATK ×N / DEF ×N) · v1.2 (2026-11-15, board v0.7.2; v1.2 = callouts read Attack / Defense, ATK / DEF like the phone) · v1.1 (2026-11-15, board v0.7.1, server v1.0.161; v1.1 = the board tells the server when every die has landed + holdMs, and only then does the fight start) · v1.0 (board v0.7.0) — 3D BATTLE DICE, in the game. Values PINNED 2026-11-15 from the Battle Lab.
 // (v0.1 was the lab-only trial.)
 // Preview: each player's pair is thrown in from their side of the screen, tumbles across the board and settles
 // just outside the arena (attacker left, defender right), like dice on a real table. No labels on the board.
@@ -172,7 +172,7 @@ const DICE3D = {
     const tone = d === 0 ? 'neu' : white ? (d < 0 ? 'good' : 'bad') : (d > 0 ? 'good' : 'bad');
     const val = d === 0 ? 'no change' : (white ? 'takes ' : '') + (d > 0 ? '+' : '−') + Math.abs(d) + '%';
     const chip = `<span class="bd3-chip" style="${white ? 'background:#f2efe6;color:#15131f;border:2px solid #c9c4b4' : 'background:#15131f;color:#f2efe6;border:2px solid #5d5294'}">${v}</span>`;
-    return `<div class="bfx ${tone} bd3-row"><div class="bfx-main" style="flex-direction:row;align-items:center">${chip}<div style="display:flex;flex-direction:column;gap:1px"><div class="bfx-name">${word}</div><div class="bfx-text">${white ? 'DEF' : 'ATK'} ×${m}</div></div></div><div class="bfx-val">${val}</div></div>`;
+    return `<div class="bfx ${tone} bd3-row"><div class="bfx-main" style="flex-direction:row;align-items:center">${chip}<div style="display:flex;flex-direction:column;gap:1px"><div class="bfx-name">${word}</div><div class="bfx-text">${white ? 'DEF' : 'ATK'} ×${(G && G.battleRules === 'v3') ? v : m}</div></div></div><div class="bfx-val">${val}</div></div>`;
   }
   function put(colSel, white, v, key, delay, animate) {
     if (!F || F.shown[key]) return; F.shown[key] = 1;

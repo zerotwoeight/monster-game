@@ -48,6 +48,7 @@ function doStrike(attacker, defender, tile, nullify = false, bonusRun = false, m
   // v1.0.129: homeAtk = the defender is striking, so the one being hit is the visiting attacker —
   // the tile is not its home, so the tile's DEF bonus / penalty never applies to it.
   const tileEffect = homeAtk ? 1 : tileEffectOnDefender(tile, defender);
+  if (isV3()) return _doStrikeV3(attacker, defender, tile, nullify, bonusRun, monoBuff, homeAtk, tileEffect);   // v1.0.178
   const defStat = Math.round(defender.def * tileEffect);
   let atkStat = attacker.atk;
   if (homeAtk && tileEffectOnDefender(tile, attacker) > 1) {
@@ -93,6 +94,34 @@ function doStrike(attacker, defender, tile, nullify = false, bonusRun = false, m
     log(`⭐ Mono-Element Mastery! ${attacker.name} strikes for +20% damage`);
     fxM(attacker, 'Mono-Element Mastery', 'All one element: +20% damage', '+20%', 'good');
   }
+  return Math.max(1, dmg);
+}
+
+// v1.0.178: BATTLE V3 strike. power = ATK × black die (× type), guard = DEF × white die (× tile), dmg = 50 × power ÷ guard.
+// One-shot when power ≥ HP÷50 × guard. Dice are always rolled in v3 (no flat roll). 0 ATK (Support) deals 0.
+function _doStrikeV3(attacker, defender, tile, nullify, bonusRun, monoBuff, homeAtk, tileEffect) {
+  let atkStat = attacker.atk;
+  if (homeAtk && tileEffectOnDefender(tile, attacker) > 1) {
+    atkStat = attacker.atk * HOME_ATK_BONUS;
+    fxM(attacker, 'Home Ground', `${attacker.name} fights on its own element: +15% ATK`, '+15% ATK', 'good');
+  }
+  if (atkStat <= 0) { log(`🎲 ${attacker.name} has no ATK — no damage`); return 0; }
+  const typeMod = typeMultiplier(attacker, defender, nullify);
+  const atk0 = atkStat; atkStat = v3TypeAtk(atkStat, typeMod);   // v1.0.179: ±2 ATK instead of ×2 / ×0.5
+  if (atkStat !== atk0) fxM(attacker, typeMod > 1 ? 'Strong' : 'Weak', `${attacker.name} ${typeMod > 1 ? '+' : '−'}${V3_TYPE_ATK} ATK from the element matchup`, `${typeMod > 1 ? '+' : '−'}${V3_TYPE_ATK} ATK`, typeMod > 1 ? 'good' : 'bad');
+  const D = _battleDice || { ab: rand(1, 6), aw: rand(1, 6), db: rand(1, 6), dw: rand(1, 6) };
+  const b = homeAtk ? D.db : D.ab, w = homeAtk ? D.aw : D.dw;
+  const power = atkStat * b;
+  const guard = Math.max(1, defender.def * tileEffect) * w;
+  let dmg = Math.round(50 * power / guard);
+  log(`🎲 ${attacker.name}: power ${+power.toFixed(2)} (ATK ${+atkStat.toFixed(2)}${atkStat !== atk0 ? ` (${typeMod > 1 ? '+' : '−'}${V3_TYPE_ATK} type)` : ''} × ⚫${b}) ÷ guard ${+guard.toFixed(2)} (DEF ${+defender.def.toFixed(2)}${tileEffect !== 1 ? ` × ${tileEffect}` : ''} × ⚪${w}) → ${dmg}`);
+  if (attacker.charm) { dmg = Math.round(dmg * 1.25); attacker.charm = false; log(`⚡ Battle Charm activated on ${attacker.name}! +25% damage`); fxM(attacker, 'Battle Charm', `${attacker.name} strikes with +25% damage`, '+25%', 'good'); }
+  if (attacker._ambush) { dmg = Math.round(dmg * 1.40); attacker._ambush = false; log(`🃏 Ambush! +40% damage`); fxM(attacker, 'Ambush (Wild Card)', 'Strike deals +40% damage', '+40%', 'good'); }
+  if (bonusRun) { dmg = Math.round(dmg * 1.20); log(`🔥 Tile Synergy! ${attacker.name} strikes for +20% damage`); fxM(attacker, 'Tile Synergy', '3-tile element run: +20% damage', '+20%', 'good'); }
+  if (attacker._kindled && !attacker._kindledUsed) { dmg = Math.round(dmg * 1.20); attacker._kindledUsed = true; fxM(attacker, 'Kindled Blade (Omen)', 'Strike deals +20% damage', '+20%', 'good'); }
+  if (attacker._shackled) { dmg = Math.round(dmg * 0.5); fxM(attacker, 'Shackled Will (Omen)', 'Counter-strike deals half damage', '½ dmg', 'bad'); }
+  if (attacker._fortuneCounter) { const fc = attacker._fortuneCounter; dmg = Math.round(dmg * (1 + fc.pct)); fxM(attacker, `${fc.name} counter`, `Counter-strike +${Math.round(fc.pct * 100)}%`, `+${Math.round(fc.pct * 100)}%`, 'good'); }
+  if (monoBuff) { dmg = Math.round(dmg * 1.20); log(`⭐ Mono-Element Mastery! ${attacker.name} strikes for +20% damage`); fxM(attacker, 'Mono-Element Mastery', 'All one element: +20% damage', '+20%', 'good'); }
   return Math.max(1, dmg);
 }
 
@@ -158,9 +187,9 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
   if (attackerM.id === 'radiant_lancer') {
     piercingLightActive = true;
     pierceRestore = defenderM.def;
-    defenderM.def = Math.max(0, defenderM.def - Math.round(defenderM.def * 0.3));
-    log(`🔱 Piercing Light: ${defenderM.name} DEF reduced by 30% for this strike (${pierceRestore} → ${defenderM.def})`);
-    fxM(attackerM, 'Piercing Light', `Ignored 30% of ${defenderM.name}\'s DEF`, '−30% DEF', 'good');
+    defenderM.def = Math.max(0, isV3() ? +(defenderM.def * 0.85).toFixed(2) : defenderM.def - Math.round(defenderM.def * 0.3));
+    log(`🔱 Piercing Light: ${defenderM.name} DEF reduced by ${BV(30, 15)}% for this strike (${pierceRestore} → ${defenderM.def})`);
+    fxM(attackerM, 'Piercing Light', `Ignored ${BV(30, 15)}% of ${defenderM.name}\'s DEF`, `−${BV(30, 15)}% DEF`, 'good');
   }
 
   // Void Sentinel — Last Darkness: reactive ATK boost when HP drops below 30% (checked post-damage)
@@ -223,9 +252,9 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
   if (defenderM.id === 'void_sentinel' && defenderM.maxHp > 0) {
     const threshold30 = Math.floor(defenderM.maxHp * 0.30);
     if (defenderM.hp <= threshold30 && defenderM.hp > 0) {
-      defenderM.atk = 36;
-      log(`🌑 Last Darkness: Void Sentinel HP critical — ATK surges to 36!`);
-      fxM(defenderM, 'Last Darkness', 'HP critical — ATK surged to 36', 'ATK 36', 'good');
+      defenderM.atk = BV(36, 9);
+      log(`🌑 Last Darkness: Void Sentinel HP critical — ATK surges to ${BV(36, 9)}!`);
+      fxM(defenderM, 'Last Darkness', `HP critical — ATK surged to ${BV(36, 9)}`, `ATK ${BV(36, 9)}`, 'good');
     }
   }
 
@@ -233,8 +262,8 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
   if (defenderM.id === 'high_paladin' && defenderM.abilityData && !defenderM.abilityData.layOnHandsUsed && defenderM.maxHp > 0) {
     const threshold30 = Math.floor(defenderM.maxHp * 0.30);
     if (defenderM.hp <= threshold30 && defenderM.hp > 0) {
-      const healed = Math.min(15, defenderM.maxHp - defenderM.hp);
-      defenderM.hp = Math.min(defenderM.maxHp, defenderM.hp + 15);
+      const healed = Math.min(BV(15, 30), defenderM.maxHp - defenderM.hp);
+      defenderM.hp = Math.min(defenderM.maxHp, defenderM.hp + BV(15, 30));
       defenderM.abilityData.layOnHandsUsed = true;
       log(`✝️ Lay on Hands: High Paladin heals ${healed} HP (triggered below 30% HP, now ${defenderM.hp}/${defenderM.maxHp})`);
       fxM(defenderM, 'Lay on Hands', `Healed ${healed} HP below 30%`, `+${healed} HP`, 'good');
@@ -244,8 +273,8 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
   if (attackerM.id === 'high_paladin' && attackerM.abilityData && !attackerM.abilityData.layOnHandsUsed && attackerM.maxHp > 0) {
     const threshold30 = Math.floor(attackerM.maxHp * 0.30);
     if (attackerM.hp <= threshold30 && attackerM.hp > 0) {
-      const healed = Math.min(15, attackerM.maxHp - attackerM.hp);
-      attackerM.hp = Math.min(attackerM.maxHp, attackerM.hp + 15);
+      const healed = Math.min(BV(15, 30), attackerM.maxHp - attackerM.hp);
+      attackerM.hp = Math.min(attackerM.maxHp, attackerM.hp + BV(15, 30));
       attackerM.abilityData.layOnHandsUsed = true;
       log(`✝️ Lay on Hands: High Paladin heals ${healed} HP (triggered below 30% HP, now ${attackerM.hp}/${attackerM.maxHp})`);
       fxM(attackerM, 'Lay on Hands', `Healed ${healed} HP below 30%`, `+${healed} HP`, 'good');
@@ -254,10 +283,10 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
 
   // Last Rite check for defender
   if (defenderM.hp <= 0 && defenderM.id === 'demon_lord' && !defenderM.lastRiteUsed) {
-    defenderM.hp = 15;
+    defenderM.hp = BV(15, 30);
     defenderM.lastRiteUsed = true;
-    log('💀 Last Rite triggers! Demon Lord survives at 15 HP!');
-    fxM(defenderM, 'Last Rite', 'Survived a lethal blow at 15 HP', '15 HP', 'good');
+    log(`💀 Last Rite triggers! Demon Lord survives at ${BV(15, 30)} HP!`);
+    fxM(defenderM, 'Last Rite', `Survived a lethal blow at ${BV(15, 30)} HP`, `${BV(15, 30)} HP`, 'good');
   }
 
   let defDmg = 0;
@@ -270,7 +299,8 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
   // Nightshard — Soul Siphon: on kill, steal 4✦ from defeated monster's owner (handled in _applyBattleOutcome)
   // No counter skip for Nightshard anymore
 
-  if (defenderM.hp > 0 && !stormtalonKilledDefender && !stormtalonPreemptiveKilled) {
+  if (isV3() && defenderM.hp > 0 && defenderM.atk <= 0) log(`${defenderM.name} has no ATK — no counter-strike`);   // v1.0.178: Support
+  if (defenderM.hp > 0 && !stormtalonKilledDefender && !stormtalonPreemptiveKilled && !(isV3() && defenderM.atk <= 0)) {
     const defBonus = bonusTileSet().has(tile.pos);
     const defMonoBuff = monoElementPlayerSet().has(tile.ownerId);
 
@@ -278,14 +308,14 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
     let counterPierceRestore = 0;
     if (defenderM.id === 'radiant_lancer') {
       counterPierceRestore = attackerM.def;
-      attackerM.def = Math.max(0, attackerM.def - Math.round(attackerM.def * 0.3));
-      log(`🔱 Piercing Light: ${attackerM.name} DEF reduced by 30% for counter-strike (${counterPierceRestore} → ${attackerM.def})`);
-      fxM(defenderM, 'Piercing Light', `Ignored 30% of ${attackerM.name}\'s DEF`, '−30% DEF', 'good');
+      attackerM.def = Math.max(0, isV3() ? +(attackerM.def * 0.85).toFixed(2) : attackerM.def - Math.round(attackerM.def * 0.3));
+      log(`🔱 Piercing Light: ${attackerM.name} DEF reduced by ${BV(30, 15)}% for counter-strike (${counterPierceRestore} → ${attackerM.def})`);
+      fxM(defenderM, 'Piercing Light', `Ignored ${BV(30, 15)}% of ${attackerM.name}\'s DEF`, `−${BV(30, 15)}% DEF`, 'good');
     }
 
     if (rattled) {
       const savedAtk = defenderM.atk;
-      defenderM.atk = Math.floor(defenderM.atk * 0.5);
+      defenderM.atk = isV3() ? defenderM.atk * 0.5 : Math.floor(defenderM.atk * 0.5);
       defDmg = doStrike(defenderM, attackerM, tile, nullify, defBonus, defMonoBuff, true);   // v1.0.128 home ATK
       defenderM.atk = savedAtk;
       log(`🃏 Rattle! ${defenderM.name} fights at half ATK`);
@@ -317,9 +347,9 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
     if (attackerM.id === 'void_sentinel' && attackerM.maxHp > 0) {
       const threshold30 = Math.floor(attackerM.maxHp * 0.30);
       if (attackerM.hp <= threshold30 && attackerM.hp > 0) {
-        attackerM.atk = 36;
-        log(`🌑 Last Darkness: Void Sentinel HP critical — ATK surges to 36!`);
-        fxM(attackerM, 'Last Darkness', 'HP critical — ATK surged to 36', 'ATK 36', 'good');
+        attackerM.atk = BV(36, 9);
+        log(`🌑 Last Darkness: Void Sentinel HP critical — ATK surges to ${BV(36, 9)}!`);
+        fxM(attackerM, 'Last Darkness', `HP critical — ATK surged to ${BV(36, 9)}`, `ATK ${BV(36, 9)}`, 'good');
       }
     }
 
@@ -327,8 +357,8 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
     if (attackerM.id === 'high_paladin' && attackerM.abilityData && !attackerM.abilityData.layOnHandsUsed && attackerM.maxHp > 0) {
       const threshold30 = Math.floor(attackerM.maxHp * 0.30);
       if (attackerM.hp <= threshold30 && attackerM.hp > 0) {
-        const healed = Math.min(15, attackerM.maxHp - attackerM.hp);
-        attackerM.hp = Math.min(attackerM.maxHp, attackerM.hp + 15);
+        const healed = Math.min(BV(15, 30), attackerM.maxHp - attackerM.hp);
+        attackerM.hp = Math.min(attackerM.maxHp, attackerM.hp + BV(15, 30));
         attackerM.abilityData.layOnHandsUsed = true;
         log(`✝️ Lay on Hands: High Paladin heals ${healed} HP after counter (now ${attackerM.hp}/${attackerM.maxHp})`);
         fxM(attackerM, 'Lay on Hands', `Healed ${healed} HP below 30%`, `+${healed} HP`, 'good');
@@ -336,10 +366,10 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
     }
 
     if (attackerM.hp <= 0 && attackerM.id === 'demon_lord' && !attackerM.lastRiteUsed) {
-      attackerM.hp = 15;
+      attackerM.hp = BV(15, 30);
       attackerM.lastRiteUsed = true;
-      log('💀 Last Rite triggers! Demon Lord survives at 15 HP!');
-      fxM(attackerM, 'Last Rite', 'Survived a lethal blow at 15 HP', '15 HP', 'good');
+      log(`💀 Last Rite triggers! Demon Lord survives at ${BV(15, 30)} HP!`);
+      fxM(attackerM, 'Last Rite', `Survived a lethal blow at ${BV(15, 30)} HP`, `${BV(15, 30)} HP`, 'good');
     }
 
     // v1.0.151: Flurry — the attacker strikes again after the counter, if both are still standing
@@ -356,21 +386,21 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
         log(`💀 Death Sentence: Death Knight instant kill triggers! ${defenderM.name} slain!`);
         fxM(attackerM, 'Death Sentence', `Instantly slew ${defenderM.name}`, 'KO', 'good');
       }
-      if (defenderM.id === 'void_sentinel' && defenderM.hp > 0 && defenderM.hp <= Math.floor(defenderM.maxHp * 0.30) && defenderM.atk !== 36) {
-        defenderM.atk = 36;
-        fxM(defenderM, 'Last Darkness', 'HP critical — ATK surged to 36', 'ATK 36', 'good');
+      if (defenderM.id === 'void_sentinel' && defenderM.hp > 0 && defenderM.hp <= Math.floor(defenderM.maxHp * 0.30) && defenderM.atk !== BV(36, 9)) {
+        defenderM.atk = BV(36, 9);
+        fxM(defenderM, 'Last Darkness', `HP critical — ATK surged to ${BV(36, 9)}`, `ATK ${BV(36, 9)}`, 'good');
       }
       if (defenderM.id === 'high_paladin' && defenderM.abilityData && !defenderM.abilityData.layOnHandsUsed && defenderM.hp > 0 && defenderM.hp <= Math.floor(defenderM.maxHp * 0.30)) {
-        const healed = Math.min(15, defenderM.maxHp - defenderM.hp);
-        defenderM.hp = Math.min(defenderM.maxHp, defenderM.hp + 15);
+        const healed = Math.min(BV(15, 30), defenderM.maxHp - defenderM.hp);
+        defenderM.hp = Math.min(defenderM.maxHp, defenderM.hp + BV(15, 30));
         defenderM.abilityData.layOnHandsUsed = true;
         fxM(defenderM, 'Lay on Hands', `Healed ${healed} HP below 30%`, `+${healed} HP`, 'good');
       }
       if (defenderM.hp <= 0 && defenderM.id === 'demon_lord' && !defenderM.lastRiteUsed) {
-        defenderM.hp = 15;
+        defenderM.hp = BV(15, 30);
         defenderM.lastRiteUsed = true;
-        log('💀 Last Rite triggers! Demon Lord survives at 15 HP!');
-        fxM(defenderM, 'Last Rite', 'Survived a lethal blow at 15 HP', '15 HP', 'good');
+        log(`💀 Last Rite triggers! Demon Lord survives at ${BV(15, 30)} HP!`);
+        fxM(defenderM, 'Last Rite', `Survived a lethal blow at ${BV(15, 30)} HP`, `${BV(15, 30)} HP`, 'good');
       }
     }
   }

@@ -1,4 +1,4 @@
-// board-battle.js v0.6.99 (2026-11-15): _bdStrike hooks for 3D battle dice callouts (no-op unless board-battledice3d.js is loaded). board-battle.js: split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
+// board-battle.js v0.8.10 (2026-11-28: type callouts read Strong / Weak, no multiplier) · v0.8.9 (2026-11-28: the damage number shows the REAL hit (lastBattle.atkDmgRaw / defDmgRaw); HP bars still use the capped value) · v0.8.8 (2026-11-28: OVERKILL! under the damage number when server v1.0.179 flags a hit ≥ 2× the target's HP; damage is capped at its HP) · v0.6.99 (2026-11-15): _bdStrike hooks for 3D battle dice callouts (no-op unless board-battledice3d.js is loaded). board-battle.js: split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
 // ─── Battle hit animation helpers ───────────────────────────────────────────────────────────
 
 function playCardHitAnim(cardEl, animFile) {
@@ -84,7 +84,7 @@ const BATTLE_STAGE = {
   betweenMs: 380,                    // pause before the counter-strike
   cardShakePx: 20,                   // knock-back of the card that was hit
   flash: true,                       // white flash on the card that was hit
-  stamp: true, stampSize: 22,        // "2× STRONG" / "RESISTED" on the card that was hit
+  stamp: true, stampSize: 22,        // "STRONG" / "WEAK" on the card that was hit
   dmgByDamage: true, dmgHoldMs: 1000, // damage number grows with the hit; how long it stays
   hpDrainMs: 650, hpGhost: true,     // HP bar drains, with a pale bar trailing behind
   deathStyle: 'crumble',             // 'crumble' = one death for everyone (the user's pick); 'element' = a death per type (built, in the lab)
@@ -179,7 +179,7 @@ async function runBattleAnimation(lb, attPlayer, defPlayer, overlay) {
   const _rvHtml = _rvLines.slice(0, 2).join('');
   const _grudgeFight = !!(_rv.revenge || _rv.denied);
   const S = BATTLE_STAGE, ring = S.mode === 'ring';
-  const effLabel = lb.attM && lb.defM ? (TYPE_STRONG[lb.attM.type]===lb.defM.type ? '2× Strong!' : TYPE_WEAK[lb.attM.type]===lb.defM.type ? '½× Weak' : '') : '';
+  const effLabel = lb.attM && lb.defM ? (TYPE_STRONG[lb.attM.type]===lb.defM.type ? 'Strong!' : TYPE_WEAK[lb.attM.type]===lb.defM.type ? 'Weak' : '') : '';
 
   // v0.6.88: staging from BATTLE_STAGE
   const _pos = attPlayer ? attPlayer.position : null, _tile = (_pos != null && G && G.board) ? G.board[_pos] : null;
@@ -195,7 +195,7 @@ async function runBattleAnimation(lb, attPlayer, defPlayer, overlay) {
         <div style="font-size:${S.nameSize}px;letter-spacing:.14em;text-transform:uppercase;font-family:'Cinzel',serif;color:${attPlayer?.color||'var(--accent-lit)'};">${attPlayer?.name||'Attacker'}</div>
         <div id="baAttCard" style="display:inline-block;position:relative;"><div style="zoom:${S.cardScale}">${renderBoardCard(lb.attM, lb.attM.hp + lb.defDmg)}</div></div>
         <div id="baAttFx" class="bfx-col"${_bsFxStyle('att', ring)}></div>
-        <div id="baAttDmg" style="position:absolute;top:14px;left:50%;font-size:${S.dmgSize}px;font-weight:900;font-family:'Cinzel',serif;color:#e84040;pointer-events:none;text-shadow:0 0 12px #e8404088;white-space:nowrap;opacity:0;transform:translateX(-50%);">-${lb.defDmg}</div>
+        <div id="baAttDmg" style="position:absolute;top:14px;left:50%;font-size:${S.dmgSize}px;font-weight:900;font-family:'Cinzel',serif;color:#e84040;pointer-events:none;text-shadow:0 0 12px #e8404088;white-space:nowrap;opacity:0;transform:translateX(-50%);text-align:center;">-${lb.defDmgRaw != null ? lb.defDmgRaw : lb.defDmg}${lb.overkill && lb.overkill.def ? '<div style="font-size:.42em;letter-spacing:.12em;color:#ffd77a;text-shadow:0 0 10px #ffb34788">OVERKILL!</div>' : ''}</div>
       </div>
       <div id="baMid" style="display:flex;flex-direction:column;align-items:center;gap:10px;min-width:54px;">
         ${effLabel ? `<div style="font-size:${S.effSize}px;color:var(--text-lo);font-family:'Cinzel',serif;letter-spacing:.06em;text-align:center;">${effLabel}</div>` : ''}
@@ -204,7 +204,7 @@ async function runBattleAnimation(lb, attPlayer, defPlayer, overlay) {
         <div style="font-size:${S.nameSize}px;letter-spacing:.14em;text-transform:uppercase;font-family:'Cinzel',serif;color:${defPlayer?.color||'var(--text-dim)'};">${defPlayer?.name||'Defender'}</div>
         <div id="baDefCard" style="display:inline-block;position:relative;"><div style="zoom:${S.cardScale}">${renderBoardCard(lb.defM, lb.defM.hp + lb.atkDmg)}</div></div>
         <div id="baDefFx" class="bfx-col"${_bsFxStyle('def', ring)}></div>
-        <div id="baDefDmg" style="position:absolute;top:14px;left:50%;font-size:${S.dmgSize}px;font-weight:900;font-family:'Cinzel',serif;color:#e84040;pointer-events:none;text-shadow:0 0 12px #e8404088;white-space:nowrap;opacity:0;transform:translateX(-50%);">-${lb.atkDmg}</div>
+        <div id="baDefDmg" style="position:absolute;top:14px;left:50%;font-size:${S.dmgSize}px;font-weight:900;font-family:'Cinzel',serif;color:#e84040;pointer-events:none;text-shadow:0 0 12px #e8404088;white-space:nowrap;opacity:0;transform:translateX(-50%);text-align:center;">-${lb.atkDmgRaw != null ? lb.atkDmgRaw : lb.atkDmg}${lb.overkill && lb.overkill.att ? '<div style="font-size:.42em;letter-spacing:.12em;color:#ffd77a;text-shadow:0 0 10px #ffb34788">OVERKILL!</div>' : ''}</div>
       </div>
     </div>
     ${_plate}
@@ -377,7 +377,7 @@ async function runBattleAnimation(lb, attPlayer, defPlayer, overlay) {
       const strong = TYPE_STRONG[from.m.type] === to.m.type, weak = TYPE_WEAK[from.m.type] === to.m.type;
       if (!strong && !weak) return;
       const d = document.createElement('div');
-      d.textContent = strong ? '2× STRONG' : 'RESISTED';
+      d.textContent = strong ? 'STRONG' : 'WEAK';
       d.style.cssText = `position:absolute;left:50%;top:66%;z-index:7;pointer-events:none;white-space:nowrap;font-family:'Cinzel',serif;font-weight:900;font-size:${S.stampSize}px;letter-spacing:.08em;`
         + `color:${strong ? '#ffd77a' : '#aab0c4'};border:2px solid ${strong ? '#ffd77a' : '#aab0c4'};border-radius:6px;padding:2px 8px;background:rgba(10,10,22,.78);text-shadow:0 0 12px ${strong ? '#ffb43c' : '#667'};`;
       to.card.appendChild(d);

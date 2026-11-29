@@ -133,7 +133,7 @@ function publicState() {
     pendingChest: G.pendingChest,
     pendingTemple: G.pendingTemple ? {   // v1.0.155: Temple v2
       cost: TEMPLE_COST,
-      ascendants: Object.fromEntries(SPECIALS.map(s => [s.type, { ...serializeTempleMonster(s), canUse: canUseSpecial(G.currentPlayer, s) }])),
+      ascendants: Object.fromEntries(SPECIALS.map(s => [s.type, { ...serializeTempleMonster(rosterView(s)), canUse: canUseSpecial(G.currentPlayer, s) }])),
       view: G.pendingTemple.view || null,   // the card the player is looking at (board mirror) — the Ascendant stays hidden
     } : null,
     templeResult: G.templeResult || null,   // v1.0.155: { seq, playerIdx, left } or { seq, playerIdx, offered, ascendant }
@@ -166,7 +166,10 @@ function publicState() {
     wcTable: G.wcTable || null,   // v1.0.110
     skipSetup: !!G.skipSetup,               // v1.0.112
     battleDice: G.battleDice !== false,      // v1.0.159
-    diceTables: { black: DICE_BLACK, white: DICE_WHITE },
+    battleRules: G.battleRules === 'v3' ? 'v3' : 'v1',   // v1.0.178
+    diceTables: G.battleRules === 'v3'   // v1.0.178: v3 dice shown relative to rolling a 3 (hit ×N/3, damage taken ×3/N)
+      ? { black: [1/3, 2/3, 1, 4/3, 5/3, 2].map(x => +x.toFixed(3)), white: [3, 1.5, 1, 0.75, 0.6, 0.5] }
+      : { black: DICE_BLACK, white: DICE_WHITE },
     battleRoll: G.battleRoll ? { seq: G.battleRoll.seq, attIdx: G.battleRoll.attIdx, defIdx: G.battleRoll.defIdx, att: G.battleRoll.att, def: G.battleRoll.def,
                                  msLeft: Math.max(0, G.battleRoll.deadline - Date.now()), autoMs: BATTLE_DICE_MS.auto } : null,
     sanction: G.sanction || null,

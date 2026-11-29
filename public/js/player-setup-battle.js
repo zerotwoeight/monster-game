@@ -563,10 +563,10 @@ function renderBattleResult() {
           <div class="p-clash-label">Attacker</div>
           <div class="p-clash-name" style="color:${attPlayer?.color||'var(--text)'}">${attPlayer?.name||'?'}</div>
           <div class="p-clash-hit">${renderCard({...lb.attM, hp:_attHp0},{size:'full',showCost:false})}</div>
-          ${lb.defDmg > 0 ? `<div class="p-clash-dmg">-${lb.defDmg}</div>` : `<div class="p-clash-dmg zero">—</div>`}
+          ${lb.defDmg > 0 ? `<div class="p-clash-dmg">-${lb.defDmgRaw != null ? lb.defDmgRaw : lb.defDmg}${lb.overkill && lb.overkill.def ? ' OVERKILL!' : ''}</div>` : `<div class="p-clash-dmg zero">—</div>`}
         </div>
         <div class="p-clash-mid">
-          <div class="p-clash-proj atk">⚔ ${lb.atkDmg}</div>
+          <div class="p-clash-proj atk">⚔ ${lb.atkDmgRaw != null ? lb.atkDmgRaw : lb.atkDmg}${lb.overkill && lb.overkill.att ? ' · OVERKILL!' : ''}</div>
           <div class="p-clash-vs">VS</div>
           <div class="p-clash-proj def-proj">🛡 ${lb.defDmg}</div>
           ${eff ? `<div class="p-clash-eff">${eff.label}</div>` : ''}

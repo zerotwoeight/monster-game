@@ -1,3 +1,11 @@
+// v0.8.10: v3 type = ±3 ATK, wheel wording Strong / Weak. v0.8.8: v3 type = ±2 ATK; Guardians 150 HP. v0.8.7 (board v0.8.7): Battles page follows the lobby Battle Rules (v1 / v3)
+const _rr3 = () => !(typeof G !== 'undefined' && G && G.battleRules === 'v1');
+const RR_BATTLE_REST = [
+    ['🔄', 'If the defender survives, it <b>counter-strikes</b>.'],
+    ['🏰', '<b>Home ground</b>: a defender on its own element gets +15% ATK and DEF. On a tile that beats it, −15% DEF.'],
+    ['✦', '<b>Mana</b>: attacker wins +4✦ (defender −4✦). Attacker loses or both fall: attacker −8✦, defender +4✦.'],
+    ['🤝', '<b>Stalemate</b>: both survive. Attacker −4✦, defender +4✦.'],
+    ['⚔', '<b>Contest</b>: start your turn on a tile with someone else\'s summon (you lost or stalemated there, or it was taken)? Contest it for free (your turn ends after the fight) or skip for free.'] ];
 
 // ─── v0.6.52 (U3): Rules recap on the shared screen. 📜 Rules in the top bar or R; ← → to page, Esc to close ───
 const RR_T = { Light:'#d4a937', Dark:'#5b4a8a', Arcane:'#3f6fd1', Undead:'#5f8a7a', Beast:'#b86a2c', Nature:'#3f8f4a' };
@@ -7,22 +15,19 @@ const RR_PAGES = [
     ['🛒', '<b>Shop</b>: one action only. Buy a summon, sell one from your hand, or skip. Your hand holds 5.'],
     ['🎲', '<b>Roll</b> two dice, then pick one of three landing tiles: the roll, one less, or two less.'],
     ['🃏', '<b>Doubles</b> earn a Wild Card at the end of your turn.'] ] },
-  { k: 'Where you land', t: 'Landing', items: [
+  { k: 'Where you land', t: 'Landing', get items() { return [
     ['⚑', '<b>Empty tile</b>: pay the summon\'s deploy fee to station it and claim the tile (Assailant/Vanguard 6✦, Guardian/Ascendant/Support 8✦, Rare 10✦).'],
-    ['🏠', '<b>Your tile</b>: swap the summon (deploy fee), heal it (5✦ for 20 HP), sacrifice it (+15✦), or change the element (18✦).'],
+    ['🏠', `<b>Your tile</b>: swap the summon (deploy fee), heal it (5✦ for ${_rr3() ? 40 : 20} HP), sacrifice it (+15✦), or change the element (18✦).`],
     ['⚔', '<b>Enemy tile</b>: battle for it, or retreat for up to 8✦.'],
-    ['💧', '<b>Mana Well</b> +40✦ · <b>Chest</b> random reward · <b>Healing Spring</b> 10✦ heals all your summons +10 HP · <b>Temple</b> offer a summon (15✦) to receive its element\'s Ascendant.'] ] },
-  { k: 'Fighting', t: 'Battles', items: [
+    ['💧', `<b>Mana Well</b> +40✦ · <b>Chest</b> random reward · <b>Healing Spring</b> 10✦ heals all your summons +${_rr3() ? 25 : 10} HP · <b>Temple</b> offer a summon (15✦) to receive its element's Ascendant.`] ]; } },
+  { k: 'Fighting', t: 'Battles', get items() { return (typeof G !== 'undefined' && G && G.battleRules === 'v1') ? [   // v0.8.7: v1 / v3 battle rules
     ['⚔', '<b>Damage</b> = ATK minus DEF, times the type modifier. Minimum 1.'],
-    ['🎲', '<b>Battle dice</b> (when on): each side rolls a black die (the hit you deal, ×0.5 to ×1.5) and a white die (the hit you take, ×1.25 to ×0.6). When off, damage gets a small +0 to 3 roll instead.'],
-    ['🔄', 'If the defender survives, it <b>counter-strikes</b>.'],
-    ['🏰', '<b>Home ground</b>: a defender on its own element gets +15% ATK and DEF. On a tile that beats it, −15% DEF.'],
-    ['✦', '<b>Mana</b>: attacker wins +4✦ (defender −4✦). Attacker loses or both fall: attacker −8✦, defender +4✦.'],
-    ['🤝', '<b>Stalemate</b>: both survive. Attacker −4✦, defender +4✦.'],
-    ['⚔', '<b>Contest</b>: start your turn on a tile with someone else\'s summon (you lost or stalemated there, or it was taken)? Contest it for free (your turn ends after the fight) or skip for free.'] ] },
+    ['🎲', '<b>Battle dice</b>: each side rolls a black die (the hit you deal, ×0.5 to ×1.5) and a white die (the hit you take, ×1.25 to ×0.6).'], ...RR_BATTLE_REST] : [
+    ['🎲', '<b>Power</b> = your ATK × your black die. <b>Guard</b> = their DEF × their white die. <b>Type</b>: <b>Strong</b> matchup +3 ATK, <b>Weak</b> matchup −3 ATK.'],
+    ['⚔', '<b>Damage</b> = 50 × power ÷ guard. Hit with <b>twice their guard</b> and a 100 HP summon falls in one blow.'], ...RR_BATTLE_REST]; } },
   { k: 'Who beats who', t: 'Element Wheel', wheel: true, items: [   // v0.6.53: same wheel as the phone's help sheet
-    ['➜', 'Each element deals <b>2× damage</b> to the next one clockwise.'],
-    ['↺', 'It takes <b>½× damage</b> from the one before it.'],
+    ['➜', 'Each element is <b>Strong</b> against the next one clockwise.'],
+    ['↺', 'It is <b>Weak</b> against the one before it.'],
     ['✦', '<b>Dual-element Rares</b> use their better type and have no weakness.'],
     ['🏰', 'Defending on its <b>own element</b>: +15% ATK and DEF.'] ] },
   { k: 'Roll doubles', t: 'Wild Cards', items: [
@@ -51,7 +56,7 @@ function rrWheelSVG() {
   const nodes = pos.map(p => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${nr}" fill="${p.c}28" stroke="${p.c}" stroke-width="2"/>
     <text x="${p.x.toFixed(1)}" y="${(p.y + 3.5).toFixed(1)}" text-anchor="middle" font-family="Cinzel,serif" font-size="9.5" font-weight="700" fill="${p.c}">${p.t}</text>`).join('');
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Element wheel: each element beats the next one clockwise"><defs>${defs}</defs>${arrows}${nodes}
-    <text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="8" fill="rgba(255,255,255,.28)" font-family="Inter,sans-serif">2× clockwise</text></svg>`;
+    <text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="8" fill="rgba(255,255,255,.28)" font-family="Inter,sans-serif">Strong ➜ clockwise</text></svg>`;
 }
 let _rrPage = 0;
 function openRulesRecap(page) { if (typeof page === 'number') _rrPage = page; _rrRender(); }
