@@ -1,4 +1,5 @@
-// v0.5.88: type badges read Strong / Weak (no multiplier).
+// v0.5.90: card detail matchup hint follows Battle Rules — v3 (+3 ATK) / (−3 ATK), v1 (2× dmg) / (0.5× dmg). v0.5.88: type badges read Strong / Weak.
+const _typeHint = s => (G && G.battleRules === 'v1') ? (s ? '(2× dmg)' : '(0.5× dmg)') : (s ? '(+3 ATK)' : '(−3 ATK)');
 // player-cards.js: split from the inline page script (L2). Loaded in order by player.html; all files share one global scope.
 // v0.5.65: renderCard() + WC_DISARM_SVG moved to the shared /js/card.js (board uses it too).
 
@@ -349,11 +350,11 @@ function _cardDetailBody(m) {
               if (best > 1) strongs.push(dt);
               else if (best < 1) weaks.push(dt);
             }
-            return strongs.map(s => `<div><span style="color:${TYPE_COLOR[s]||'#7dba81'}">▲ Strong vs ${s}</span> <span style="color:var(--text-mute);font-size:10px;">(2× dmg)</span></div>`).join('')
-              + (weaks.length ? weaks.map(w => `<div><span style="color:#e08080">▼ Weak vs ${w}</span> <span style="color:var(--text-mute);font-size:10px;">(0.5× dmg)</span></div>`).join('') : `<div style="color:var(--text-mute);font-size:10px;">◆ No weaknesses — dual elements cancel</div>`);
+            return strongs.map(s => `<div><span style="color:${TYPE_COLOR[s]||'#7dba81'}">▲ Strong vs ${s}</span> <span style="color:var(--text-mute);font-size:10px;">${_typeHint(true)}</span></div>`).join('')
+              + (weaks.length ? weaks.map(w => `<div><span style="color:#e08080">▼ Weak vs ${w}</span> <span style="color:var(--text-mute);font-size:10px;">${_typeHint(false)}</span></div>`).join('') : `<div style="color:var(--text-mute);font-size:10px;">◆ No weaknesses — dual elements cancel</div>`);
           })() : `
-          <div><span style="color:${TYPE_COLOR[strongType] || '#7dba81'}">▲ Strong vs ${strongType || '—'}</span> <span style="color:var(--text-mute);font-size:10px;">(2× dmg)</span></div>
-          <div><span style="color:${TYPE_COLOR[weakType] || '#e08080'}">▼ Weak vs ${weakType || '—'}</span> <span style="color:var(--text-mute);font-size:10px;">(0.5× dmg)</span></div>`}
+          <div><span style="color:${TYPE_COLOR[strongType] || '#7dba81'}">▲ Strong vs ${strongType || '—'}</span> <span style="color:var(--text-mute);font-size:10px;">${_typeHint(true)}</span></div>
+          <div><span style="color:${TYPE_COLOR[weakType] || '#e08080'}">▼ Weak vs ${weakType || '—'}</span> <span style="color:var(--text-mute);font-size:10px;">${_typeHint(false)}</span></div>`}
           `}
         </div>
 

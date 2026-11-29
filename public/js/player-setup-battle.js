@@ -1,3 +1,4 @@
+// v0.5.90 (2026-11-28): battle picker banner reads STRONG / WEAK / NEUTRAL (no multiplier).
 // player-setup-battle.js: split from the inline page script (L2). Loaded in order by player.html; all files share one global scope.
 // ─── SETUP PHASE ─────────────────────────────────────────────────────────────
 
@@ -329,10 +330,10 @@ function _battleSlide(m) {
   if (!d) return _cardDetailBody(m);
   const e = typeEff(m, d.type);
   const banner = e.cls === 'strong'
-    ? `<div class="mu-banner strong"><span class="mu-big">▲ 2× STRONG</span><span class="mu-sub">vs ${d.name} (${d.type})</span></div>`
+    ? `<div class="mu-banner strong"><span class="mu-big">▲ STRONG</span><span class="mu-sub">vs ${d.name} (${d.type})</span></div>`
     : e.cls === 'weak'
-    ? `<div class="mu-banner weak"><span class="mu-big">▼ ½× WEAK</span><span class="mu-sub">vs ${d.name} (${d.type})</span></div>`
-    : `<div class="mu-banner neutral"><span class="mu-big" style="font-size:15px">1× NEUTRAL</span><span class="mu-sub">vs ${d.name} (${d.type})</span></div>`;
+    ? `<div class="mu-banner weak"><span class="mu-big">▼ WEAK</span><span class="mu-sub">vs ${d.name} (${d.type})</span></div>`
+    : `<div class="mu-banner neutral"><span class="mu-big" style="font-size:15px">NEUTRAL</span><span class="mu-sub">vs ${d.name} (${d.type})</span></div>`;
   // swap the plain card for one carrying the glow / tint
   const body = _cardDetailBody(m).replace(renderCard(m, {size:'full', showCost:true}),
     renderCard(m, {size:'full', showCost:true, typeAdvantage: e.cls==='strong', typeWeak: e.cls==='weak'}));
