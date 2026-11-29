@@ -639,6 +639,7 @@ function renderBattleResult() {
 function _renderPersonalBattleResult(lb, isAttacker) {
   const mc = document.getElementById('main-content');
   if (!mc) return; // _battleResultPending already blocks render(), so phase check is unnecessary
+  if (!G || !G.players || !lb) { _battleResultPending = false; return; } // v0.5.89: state not back yet after a rejoin — skip the result, next state renders normally
 
   const attPlayer = G.players[lb.attackerIdx];
   const defPlayer = lb.defOwnerIdx != null ? G.players.find(p => p.idx === lb.defOwnerIdx) : null;

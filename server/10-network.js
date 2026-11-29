@@ -596,6 +596,16 @@ server.on('upgrade', (req, socket, head) => {
   }
   function _onDisconnect(conn) {
     if (!G) return;
+    // v1.0.182: a phone that reconnects opens a new socket, then the old one closes. If this player
+    // already has another live socket, this close is stale: don't mark them disconnected or pause.
+    if (!conn.isBoard && !conn.isSpectator && conn.playerIdx !== null && conn.playerIdx !== undefined) {
+      for (const [, c] of clients) {
+        if (c !== conn && c.roomCode === conn.roomCode && c.playerIdx === conn.playerIdx && !c.isBoard && !c.isSpectator) {
+          glog(conn.roomCode, `  · (old socket closed — ${(G.players[conn.playerIdx] || {}).name || 'player'} still connected)`);
+          return;
+        }
+      }
+    }
 
     if (G.phase === 'lobby' && conn.playerIdx !== null && conn.playerIdx !== undefined) {
       // In lobby: mark disconnected (same as in-game) so rejoin with sessionKey works.
