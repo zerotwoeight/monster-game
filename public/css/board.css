@@ -317,6 +317,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(
 .round-limit-btn{font-family:'Cinzel',serif;font-size:13px;font-weight:700;letter-spacing:.1em;padding:10px 22px;border-radius:8px;border:2px solid rgba(169,123,64,.28);background:rgba(169,123,64,.05);color:var(--text-lo);cursor:pointer;transition:all .2s;}
 .round-limit-btn:hover{border-color:rgba(169,123,64,.5);background:rgba(169,123,64,.12);color:var(--gold-glow);}
 .round-limit-btn{white-space:nowrap;}
+/* v0.8.18: options row buttons share one height (Discord included) */
+.round-limit-btn,.lobby-disc-btn{height:42px !important;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;}
+.lobby-opts-compact .round-limit-btn,.lobby-opts-compact .lobby-disc-btn{height:38px !important;}
+.lobby-disc-btn{border-width:2px !important;border-radius:8px !important;}
 .lobby-opts-compact .round-limit-btns{gap:6px;}
 .lobby-opts-compact .round-limit-btn{font-size:12px;padding:8px 13px;letter-spacing:.06em;}
 .round-limit-btn.selected{border-color:var(--gold-glow);background:rgba(201,160,90,.16);color:var(--gold-glow);box-shadow:0 0 14px rgba(201,160,90,.25);}
@@ -432,7 +436,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(
 .lobby-qr-wrap{margin-top:10px;display:flex;flex-direction:column;align-items:center;gap:6px;}
 .lobby-qr-lbl{font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--text-mute);font-family:'Cinzel',serif;align-self:flex-start;}
 .lobby-qr-box{background:#fff;border-radius:8px;padding:8px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 20px rgba(201,160,90,.2);}
-.lobby-qr-hint{font-size:10px;color:var(--text-mute);letter-spacing:.08em;text-align:center;}
+.lobby-qr-hint{font-size:10px;color:var(--text-mute);letter-spacing:.08em;text-align:center;}   /* v0.8.17: back to two lines */
 /* About modal */
 .about-modal-backdrop{position:fixed;inset:0;z-index:9999;background:rgba(6,6,16,.88);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px);}
 .about-modal-card{background:var(--surface);border:1px solid var(--border2);border-radius:16px;max-width:620px;width:90%;max-height:82vh;overflow-y:auto;padding:40px 44px 36px;position:relative;box-shadow:0 0 80px rgba(145,132,217,.18),0 24px 64px rgba(0,0,0,.7);}
@@ -578,5 +582,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(
 html.sg-embed #fs-btn, html.sg-embed #fs-btn + .vdiv, html.sg-embed #sg-fps { display: none !important; }
 
 /* v0.8.12: Play Solo button, bottom right of the lobby Players panel */
+.lobby-solo-row{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 0 2px}   /* v0.8.15: under Discord */
+.lobby-solo-sub{font:12px Inter,sans-serif;color:#8f86a8}
 .lobby-solo-btn{font-family:'Cinzel',serif;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:#e8c98a;background:rgba(201,160,90,.08);border:1px solid rgba(201,160,90,.7);border-radius:8px;padding:9px 18px;cursor:pointer;transition:background .15s,color .15s}
 .lobby-solo-btn:hover{background:#c9a05a;color:#1a1710}

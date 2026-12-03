@@ -1,4 +1,4 @@
-// board-render.js v0.8.14 (2026-12-03: label only; tilepanel.css v1.3 pulse under mini cards) (v0.8.13 2026-12-03: Battle Rules lobby toggle removed — v3 locked in) (v0.8.12 2026-12-03: lobby Play Solo button) (v0.8.11 2026-11-30: version label only; Desktop Mode embed hides full screen + FPS) (v0.8.10 2026-11-28: type ±3, Strong / Weak wording) (v0.8.9 2026-11-28: real damage numbers with OVERKILL!) (v0.8.8 2026-11-28: version bump for Battle v3 tuning — type ±2 ATK, OVERKILL!) (v0.8.7 2026-11-28: lobby Battle Rules v1 / v3 toggle replaces Battle Dice On / Off) (v0.8.6 2026-11-27: lobby splash idle loop video) (v0.8.5 2026-11-26: perf — light redraw for token hops, player rows reused when unchanged, animated monster art kept alive across redraws) (v0.8.0 2026-11-21: board layout from board-layout-lab v2.9 — see CLAUDE_v2.md): split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
+// board-render.js v0.8.18 (2026-12-03: Discord button same height and line as the Rounds / Setup buttons) (v0.8.17 2026-12-03: QR back to 110px; Join our Discord moved to the options row under the panels, with a Community label) (v0.8.16 2026-12-03: lobby QR 110 → 80px, one-line hint, reverted in v0.8.17) (v0.8.15 2026-12-03: lobby fit — Play Solo moved under Discord in the left panel, slim news strip, player label v0.6.20) (v0.8.14 2026-12-03: label only; tilepanel.css v1.3 pulse under mini cards) (v0.8.13 2026-12-03: Battle Rules lobby toggle removed — v3 locked in) (v0.8.12 2026-12-03: lobby Play Solo button) (v0.8.11 2026-11-30: version label only; Desktop Mode embed hides full screen + FPS) (v0.8.10 2026-11-28: type ±3, Strong / Weak wording) (v0.8.9 2026-11-28: real damage numbers with OVERKILL!) (v0.8.8 2026-11-28: version bump for Battle v3 tuning — type ±2 ATK, OVERKILL!) (v0.8.7 2026-11-28: lobby Battle Rules v1 / v3 toggle replaces Battle Dice On / Off) (v0.8.6 2026-11-27: lobby splash idle loop video) (v0.8.5 2026-11-26: perf — light redraw for token hops, player rows reused when unchanged, animated monster art kept alive across redraws) (v0.8.0 2026-11-21: board layout from board-layout-lab v2.9 — see CLAUDE_v2.md): split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
 // ─── Render entry ───────────────────────────────────────────────────────────────────────────
 let _tsExiting = false; // guard to prevent re-entry during exit animation
 let _tssKey = null, _tssH = null, _tssBusy = false, _tssBusyT = null;   // v0.6.92: centre-stage turn summary (board-summary.js)
@@ -709,7 +709,7 @@ const SET_NAMES = {A:'The Cabal',B:'The Warpack',C:'The Order',D:'The Arcane Wat
   brand.className = 'lobby-brand';
   brand.innerHTML = `
     <img class="lobby-brand-logo" src="/img/logos/logo-main.webp" alt="Summoner's Gambit">
-    <div class="lobby-brand-sub"><button class="about-inline-btn" onclick="openAboutModal(true)">About</button> &nbsp;·&nbsp; Host View &nbsp;·&nbsp; Lobby &nbsp;·&nbsp; v0.8.14 &nbsp;·&nbsp; srv ${G.serverVersion||'?'} &nbsp;·&nbsp; player v0.6.17</div>`;  // v0.6.31: Sound Settings moved to the bottom-left row
+    <div class="lobby-brand-sub"><button class="about-inline-btn" onclick="openAboutModal(true)">About</button> &nbsp;·&nbsp; Host View &nbsp;·&nbsp; Lobby &nbsp;·&nbsp; v0.8.18 &nbsp;·&nbsp; srv ${G.serverVersion||'?'} &nbsp;·&nbsp; player v0.6.20</div>`;  // v0.6.31: Sound Settings moved to the bottom-left row
   splash.appendChild(brand);
 
   // ── Two panels
@@ -739,7 +739,7 @@ const SET_NAMES = {A:'The Cabal',B:'The Warpack',C:'The Order',D:'The Arcane Wat
       <div class="lobby-qr-box" id="lobby-qr-btn" role="button" tabindex="0" title="Open the player view in a new window" style="cursor:pointer;transition:transform .15s ease, box-shadow .15s ease"><div id="lobby-qr-canvas"></div></div>
       <div class="lobby-qr-hint">Point your phone camera at this code, or click to open</div>
     </div>
-    <div id="lobby-discord-slot" style="display:flex;justify-content:center;padding:8px 0 2px;"></div>`;   // v0.7.15: Discord replaces the "N / 6 joined" counter
+`;   // v0.8.17: Discord moved to the options row   // v0.7.15: Discord replaces the "N / 6 joined" counter
   panels.appendChild(leftPanel);
 
   // Right: Player roster
@@ -814,16 +814,19 @@ const SET_NAMES = {A:'The Cabal',B:'The Warpack',C:'The Order',D:'The Arcane Wat
 
   // v0.8.12: Play Solo — this tab becomes the player's Desktop Mode, with this board (as host) in the right panel.
   // Host screen only: not on spectators, not on the board embedded in that Desktop Mode.
+  // v0.8.15: moved to the left panel under Join our Discord (the Players panel was pushing the toggles off screen).
   if (!isSpectator && !isEmbed && G.roomCode) {
     const soloRow = document.createElement('div');
-    soloRow.style.cssText = 'width:100%;display:flex;justify-content:flex-end;padding-top:10px;';
+    soloRow.className = 'lobby-solo-row';
     const soloBtn = document.createElement('button');
     soloBtn.className = 'lobby-solo-btn'; soloBtn.id = 'lobby-solo-btn';
     soloBtn.textContent = '▶ Play Solo';
     soloBtn.title = 'Play from this screen: your controls on the left, this board on the right';
     soloBtn.onclick = () => { location.href = '/player?solo=' + encodeURIComponent(G.roomCode); };
-    soloRow.appendChild(soloBtn);
-    rightPanel.appendChild(soloRow);
+    const soloSub = document.createElement('div');
+    soloSub.className = 'lobby-solo-sub'; soloSub.textContent = 'Play against bots';
+    soloRow.appendChild(soloBtn); soloRow.appendChild(soloSub);
+    leftPanel.appendChild(soloRow);
   }
 
   panels.appendChild(rightPanel);
@@ -868,7 +871,6 @@ const SET_NAMES = {A:'The Cabal',B:'The Warpack',C:'The Order',D:'The Arcane Wat
   discordLink.appendChild(dImg);
   discordLink.appendChild(document.createTextNode('Join our Discord'));
   // v0.7.15: Discord under the QR code (left panel), Ko-fi in the Players panel header
-  leftPanel.querySelector('#lobby-discord-slot').appendChild(discordLink);
   rightPanel.querySelector('#lobby-kofi-slot').appendChild(kofiLink);
   splash.appendChild(kofiRow);
   if (window.SGNews) { SGNews.mountTicker(newsSlot); SGNews.refresh(); }
@@ -930,6 +932,19 @@ const SET_NAMES = {A:'The Cabal',B:'The Warpack',C:'The Order',D:'The Arcane Wat
     if (bsWrap.parentNode === optRow) { optRow.classList.add('lobby-opts-compact'); optRow.style.gap = '22px'; }
     kofiRow.style.alignItems = 'center';
     kofiRow.appendChild(optRow);   // v0.7.15: the row holds only the options now
+  }
+
+  // v0.8.17: Join our Discord sits at the end of the options row (Rounds / Setup), with its own label
+  {
+    const discWrap = document.createElement('div');
+    discWrap.className = 'round-limit-wrap';   // v0.8.18: same label gap as Rounds / Setup
+    discWrap.style.cssText = 'width:auto;margin-top:0;';
+    discWrap.innerHTML = '<div class="round-limit-lbl">Community</div><div class="round-limit-btns"></div>';
+    discordLink.classList.add('lobby-disc-btn');
+    discordLink.style.height = '';
+    discWrap.lastElementChild.appendChild(discordLink);
+    const optRowEl = kofiRow.firstElementChild;
+    (optRowEl || kofiRow).appendChild(discWrap);
   }
 
   // ── Start button (host only) / spectator waiting notice
