@@ -208,6 +208,8 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
   let stormtalonPreemptiveDmg = 0;
   if (defenderM.id === 'stormtalon') {
     stormtalonPreemptiveDmg = doStrike(defenderM, attackerM, tile, nullify, false, false, true);   // v1.0.128 home ATK
+    // v1.0.211: the first strike REPLACES Stormtalon's counter-strike (it used to get both), so Fortify cuts it.
+    if (attackerM._fortify) { stormtalonPreemptiveDmg = Math.round(stormtalonPreemptiveDmg * 0.60); attackerM._fortify = false; log(`🃏 Fortify! damage reduced 40%`); fxM(attackerM, 'Fortify (Wild Card)', 'Counter damage reduced 40%', '−40%', 'good'); }
     stormtalonPreemptiveDmg = _shieldHit(attackerM, _disarmHit(defenderM, stormtalonPreemptiveDmg));   // v1.0.151
     attackerM.hp -= stormtalonPreemptiveDmg;
     log(`⚡ Lightning Strike (pre-emptive): Stormtalon strikes first! Deals ${stormtalonPreemptiveDmg} to ${attackerM.name} (now ${attackerM.hp}/${attackerM.maxHp} HP)`);
@@ -304,6 +306,9 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
     const defBonus = bonusTileSet().has(tile.pos);
     const defMonoBuff = monoElementPlayerSet().has(tile.ownerId);
 
+    // v1.0.211: a defending Stormtalon already struck first — that strike replaces its counter-strike
+    if (defenderM.id === 'stormtalon') log(`⚡ Lightning Strike: Stormtalon already struck first — no counter-strike`);
+    if (defenderM.id !== 'stormtalon') {
     // Radiant Lancer defending — Piercing Light on counter-strike too (30% of attacker DEF)
     let counterPierceRestore = 0;
     if (defenderM.id === 'radiant_lancer') {
@@ -333,6 +338,7 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
     if (attackerM._fortify) { defDmg = Math.round(defDmg * 0.60); attackerM._fortify = false; log(`🃏 Fortify! damage reduced 40%`); fxM(attackerM, 'Fortify (Wild Card)', 'Counter damage reduced 40%', '−40%', 'good'); }
     defDmg = _shieldHit(attackerM, _disarmHit(defenderM, defDmg));   // v1.0.151: Disarm on the defender, Parry / Aegis on the attacker
     attackerM.hp -= defDmg;
+    }   // v1.0.211: end of the counter-strike (skipped for a defending Stormtalon)
 
     // Death Knight — Death Sentence on counter-strike: 10% chance to instantly kill attacker
     if (defenderM.id === 'death_knight' && defDmg > 0 && attackerM.hp > 0) {
@@ -420,7 +426,7 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
 
   // When Stormtalon pre-emptively killed the attacker, defDmg (counter) is 0 but
   // stormtalonPreemptiveDmg is the real damage Stormtalon dealt — include it so G.lastBattle shows correct UI.
-  const finalDefDmg = defDmg + (stormtalonPreemptiveKilled ? stormtalonPreemptiveDmg : 0);
+  const finalDefDmg = defDmg + stormtalonPreemptiveDmg;   // v1.0.211: always (it is Stormtalon's only strike back)
   return { atkDmg: actualAtkDmg, defDmg: finalDefDmg, outcome };
 }
 

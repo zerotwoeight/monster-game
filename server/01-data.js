@@ -320,7 +320,7 @@ function generateRoomCode() {
 }
 
 // ─── v1.0.178: BATTLE V3 ─────────────────────────────────────────────────────
-// Host lobby toggle G.battleRules = 'v1' | 'v3' (new rooms default v3; rooms saved before v1.0.178 load as v1).
+// v1.0.211: v3 is the only rule set. G.battleRules is always 'v3' (old saves and set_battle_rules are forced to v3).
 // v3: dmg = 50 × (ATK × black die) ÷ (DEF × white die), stats on a 1–10 scale. Plan: claude/BATTLE_V3_PLAN.md.
 // Snapshot of v1 for a full revert: archive/battle-rules-v1/.
 const V3_STATS = {   // [atk, def, hp]
@@ -339,7 +339,7 @@ const V3_STATS = {   // [atk, def, hp]
 // v1.0.179: v3 type advantage = +2 ATK on the strike, disadvantage = −2 ATK (min 1). v1 keeps ×2 / ×0.5.
 const V3_TYPE_ATK = 3;   // v1.0.181: ±3 (playtest 2: weak-matchup one-shots too common at ±2)
 function v3TypeAtk(atk, typeMod) { if (atk <= 0 || typeMod === 1) return atk; return typeMod > 1 ? atk + V3_TYPE_ATK : Math.max(1, atk - V3_TYPE_ATK); }
-function isV3() { return !!(typeof G !== 'undefined' && G && G.battleRules === 'v3'); }
+function isV3() { return true; }   // v1.0.211: Battle v3 LOCKED IN — v1 retired (code paths kept for reference only; rollback: archive/battle-rules-v1/)
 function BV(v1, v3) { return isV3() ? v3 : v1; }   // pick a flat number by battle rules
 // v3 scale for flat ATK / DEF bonuses: the big ±5 auras (and Moss Golem) → ×0.2 (±1), everything else → ×0.25
 const V3_AURA_SCALE = 0.2, V3_STACK_SCALE = 0.25;

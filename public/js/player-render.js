@@ -211,11 +211,14 @@ function renderJoin() {
   document.getElementById('main-content').innerHTML = `
     <div class="join-logo">
       <img class="join-logo-art" src="/img/logos/logo-main.webp" alt="Summoner's Gambit">
-      <div class="join-logo-sub">Player Controller &nbsp;·&nbsp; v0.5.90</div>
+      <div class="join-logo-sub">Player Controller &nbsp;·&nbsp; v0.6.20</div>
     </div>
     <div id="sg-news-pill" style="display:flex;justify-content:center"></div>
 
-    <div class="room-code-group">
+    ${soloCode ? `<div class="solo-join-head">
+      <div class="solo-join-title">Play Solo</div>
+      <div class="solo-join-sub">Room ${soloCode} · you are the host. Pick a name and a starter set, then add bots and start from the board.</div>
+    </div>` : `<div class="room-code-group">
       <label class="room-code-lbl">Room Code</label>
       <input
         class="room-code-input${codeHasError?' error':''}"
@@ -230,7 +233,7 @@ function renderJoin() {
         oninput="joinCode=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4);this.value=joinCode;joinError='';this.classList.remove('error');document.getElementById('join-code-error').textContent=''"
       >
       <div class="room-code-error" id="join-code-error">${joinError}</div>
-    </div>
+    </div>`}
 
     <div class="screen-section">
       <div class="field-group">
@@ -241,11 +244,14 @@ function renderJoin() {
         <label class="field-lbl">Starter Set</label>
         ${starters}
       </div>
-      <div style="display:flex;align-items:center;gap:8px;padding:6px 0 18px;">
+      ${soloCode ? `<div class="solo-join-btns">
+        <button class="action-btn" onclick="cancelSolo()">Cancel</button>
+        <button class="action-btn primary" onclick="doJoin()">Play</button>
+      </div>` : `<div style="display:flex;align-items:center;gap:8px;padding:6px 0 18px;">
         <input type="checkbox" id="desktop-mode-toggle" style="width:15px;height:15px;accent-color:var(--accent);cursor:pointer;flex-shrink:0;" ${desktopMode?'checked':''} onchange="desktopMode=this.checked">
         <label for="desktop-mode-toggle" style="font-size:12px;color:var(--text-mute);cursor:pointer;letter-spacing:.04em;">Desktop Mode &nbsp;<span style="opacity:.5;font-size:10px;">— board + controls side by side</span></label>
       </div>
-      <button class="action-btn primary" style="width:100%;margin-bottom:32px" onclick="doJoin()">Join Game</button>
+      <button class="action-btn primary" style="width:100%;margin-bottom:32px" onclick="doJoin()">Join Game</button>`}
     </div>`;
   spLayout(); spBindSwipe();
   if (window.SGNews) { SGNews.setContext('lobby'); SGNews.refresh(); }   // v0.5.41
@@ -286,35 +292,51 @@ function doJoin() {
   }
   joinName = joinName || 'Player';
   try { localStorage.setItem('sg_last_code', joinCode); localStorage.setItem('sg_last_name', joinName); } catch(e){}
-  if (desktopMode) setupDesktopLayout(joinCode);
+  if (desktopMode && !document.getElementById('desktop-wrapper')) setupDesktopLayout(joinCode);   // v0.6.14: solo sets it up on load
   send('join', { roomCode: joinCode, name: joinName, starterSet: joinSet });
 }
 
-function setupDesktopLayout(code) {
-  const body = document.body;
+function setupDesktopLayout(code) {   // v0.5.91: framed WATCH / PLAY panels (styles in css/player.css #desktop-wrapper)
   const app = document.getElementById('app');
   const connStatus = document.getElementById('conn-status');
-
   const wrapper = document.createElement('div');
   wrapper.id = 'desktop-wrapper';
-  wrapper.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;display:flex;overflow:hidden;z-index:1;background:var(--bg-deep);';
-
-  const leftPane = document.createElement('div');
-  leftPane.style.cssText = 'flex:1;min-width:600px;overflow:hidden;';
-  const iframe = document.createElement('iframe');
-  iframe.src = `/spectate?room=${code}&embed=true`;
-  iframe.style.cssText = 'width:100%;height:100%;border:none;display:block;';
-  leftPane.appendChild(iframe);
-
-  const rightPane = document.createElement('div');
-  rightPane.style.cssText = 'width:390px;flex-shrink:0;overflow:hidden;height:100vh;border-left:1px solid rgba(145,132,217,.18);display:flex;flex-direction:column;';
-
-  wrapper.appendChild(leftPane);
-  wrapper.appendChild(rightPane);
-  body.appendChild(wrapper);
-
+  wrapper.innerHTML = `
+    <div class="dw-pane dw-play">
+      <div class="dw-hdr"><b>PLAY</b><span><strong>PLAYER VIEW</strong> | Use this panel to play</span></div>
+      <div class="dw-body" id="dw-play-body"></div>
+    </div>
+    <div class="dw-pane dw-watch">
+      <div class="dw-hdr"><b>${soloCode ? 'HOST' : 'WATCH'}</b><span><strong>BOARD VIEW</strong> | ${soloCode ? 'Solo · you are the host. Add bots and start the game here; host tools are on the player chips.' : 'Reference only. This mirrors the host screen. Play from the panel on the left.'}</span></div>
+      <div class="dw-body"><iframe title="Board view"></iframe></div>
+    </div>`;
+  wrapper.querySelector('iframe').src = soloCode   // v0.6.14: solo — the real host board (same browser = same host key), not the spectator view
+    ? `/board?room=${encodeURIComponent(code)}&embed=true&solo=1`
+    : `/spectate?room=${encodeURIComponent(code)}&embed=true`;
+  // v0.5.93: locked aspect — laid out at DW_W×DW_H and scaled as one piece (like the board's #scale-root)
+  const outer = document.createElement('div'); outer.id = 'desktop-outer';
+  const sizer = document.createElement('div'); sizer.id = 'desktop-sizer';
+  sizer.appendChild(wrapper); outer.appendChild(sizer);
+  document.body.appendChild(outer);
+  document.body.classList.add('desktop-mode');
+  const DW_W = 1920, DW_H = 1200, DW_MIN = 1280 / 1920;   // below 1280px wide: stop shrinking, scroll instead
+  const fit = () => {
+    const sc = Math.max(DW_MIN, Math.min(innerWidth / DW_W, innerHeight / DW_H));
+    wrapper.style.transform = `scale(${sc})`;
+    sizer.style.width = Math.floor(DW_W * sc) + 'px';
+    sizer.style.height = Math.floor(DW_H * sc) + 'px';
+    outer.style.overflow = sc <= DW_MIN ? 'auto' : 'hidden';   // v0.5.94: scroll bars only when the window is below the size floor
+  };
+  fit(); window.addEventListener('resize', fit);
   if (connStatus) connStatus.style.display = 'none';
-  rightPane.appendChild(app);
+  const playBody = wrapper.querySelector('#dw-play-body');
+  playBody.appendChild(app);
+  // v0.5.92: overlays the phone UI adds to <body> (card detail sheet, shop / sell / claim sheets, toasts,
+  // battle dice tray, menus) go into the PLAY panel instead, so they never cover the board side.
+  const _bodyAppend = document.body.appendChild.bind(document.body);
+  document.body.appendChild = function (node) {
+    return (node === outer || !playBody.isConnected) ? _bodyAppend(node) : playBody.appendChild(node);
+  };
 }
 
 // ─── LOBBY (post-join, waiting for start) ───────────────────────────────────
@@ -336,12 +358,13 @@ function renderLobby() {
     <div style="padding:32px 16px 20px;text-align:center">
       <div style="font-size:32px;margin-bottom:12px">🏰</div>
       <div style="font-family:'Cinzel',serif;font-size:18px;font-weight:700;letter-spacing:.15em;color:var(--text);margin-bottom:4px">LOBBY</div>
-      <div style="font-size:12px;color:var(--text-mute)">Waiting for host to start…</div>
-      <div style="font-size:10px;color:var(--text-mute);margin-top:6px;opacity:.5;letter-spacing:.1em">v0.5.90</div>
+      <div style="font-size:12px;color:var(--text-mute)">${soloCode ? 'Solo · add bots and press Start Game on the board' : 'Waiting for host to start…'}</div>
+      <div style="font-size:10px;color:var(--text-mute);margin-top:6px;opacity:.5;letter-spacing:.1em">v0.6.20</div>
       <div style="font-family:'Cinzel',serif;font-size:10px;letter-spacing:.18em;text-transform:uppercase;margin-top:10px;color:${G.skipSetup?'var(--accent)':'var(--text-mute)'}">Setup: ${G.skipSetup?'Auto':'Normal'}</div>
     </div>
     <div id="sg-news-pill" style="display:flex;justify-content:center"></div>
     <div class="lobby-players">${rows}</div>
+    ${soloCode ? `<div class="solo-join-btns" style="padding:12px 20px 0"><button class="action-btn" onclick="cancelSolo()">Cancel solo · back to host screen</button></div>` : ''}
     <div style="padding:16px 20px 24px">
       <div style="background:rgba(145,132,217,.07);border:1px solid rgba(145,132,217,.18);border-radius:10px;padding:16px">
         <div style="font-family:'Cinzel',serif;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--accent);margin-bottom:10px">Objective</div>
@@ -538,7 +561,7 @@ function renderTurnSummary() {
 
   // BEGIN TURN button pinned at bottom
   const ab = document.getElementById('action-bar');
-  ab.innerHTML = `<button class="btn-primary" style="width:100%;font-family:'Cinzel',serif;font-size:16px;letter-spacing:.08em;padding:18px;" onclick="send('dismiss_turn_summary')">⚔️ BEGIN TURN</button>`;
+  ab.innerHTML = `<button class="btn-primary" style="width:100%;font-family:'Cinzel',serif;font-size:16px;letter-spacing:.08em;padding:18px;" onclick="send('dismiss_turn_summary')">⚔️ Begin Turn</button>`;
   ab.classList.add('visible');
 }
 
@@ -569,7 +592,7 @@ function _refreshSummaryRecall() {
   ov.innerHTML = `<div role="dialog" aria-label="Turn summary" style="max-height:88vh;display:flex;flex-direction:column;background:#0d0e1a;border-top:1px solid #9184d9;border-radius:18px 18px 0 0;color:#e8e6f0;">
       <div style="width:44px;height:5px;border-radius:3px;background:#3a3d52;margin:10px auto 0;flex-shrink:0;"></div>
       <div class="tsr-scroll" style="overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1;">${buildTurnSummaryHTML(mySummary, true)}</div>
-      <div style="padding:10px 16px 16px;flex-shrink:0;"><button class="btn-primary" style="width:100%;min-height:52px;font-family:'Cinzel',serif;letter-spacing:.08em;" onclick="closeSummaryRecall()">Close</button></div>
+      <div style="padding:10px 16px 16px;flex-shrink:0;"><button class="btn-primary btn-secondary" style="width:100%;min-height:52px;font-family:'Cinzel',serif;letter-spacing:.08em;" onclick="closeSummaryRecall()">Close</button></div>
     </div>`;
   const sc2 = ov.querySelector('.tsr-scroll'); if (sc2) sc2.scrollTop = top;
 }
@@ -1072,7 +1095,7 @@ function buildBoardRing(selIdx, setup, claimMode, noFollowRow) {
         <div class="br-cap">${cap}</div>
       </div>
     </div>
-    <div class="br-hint">${claimMode ? 'Tap the ring to pick an open tile · arrows jump to the next one' : 'Tap the ring to look around · tap the card for details'}</div>`;
+`;   // v0.6.11: ring hints removed (setup hints teach it the first time)
 }
 
 function _ringIsSetup() { return G && G.phase === 'setup'; }
@@ -1125,3 +1148,13 @@ function attachBoardRing() {
   box.addEventListener('pointerup', () => { drag = false; });
   box.addEventListener('pointercancel', () => { drag = false; });
 }
+
+// ─── PLAY SOLO (v0.6.14) ─────────────────────────────────────────────────────
+// Cancel: give up the seat (lobby only) and send this tab back to the normal host screen for the same room.
+function cancelSolo() {
+  if (!soloCode) return;
+  try { if (G && myIdx !== null && G.phase === 'lobby') send('leave_lobby'); } catch (e) {}
+  mySessionKey = null; try { localStorage.removeItem('sg_session_key'); } catch (e) {}
+  setTimeout(() => { location.href = '/board?room=' + encodeURIComponent(soloCode); }, 250);
+}
+if (soloCode) setupDesktopLayout(soloCode);   // the board loads beside the solo join screen straight away

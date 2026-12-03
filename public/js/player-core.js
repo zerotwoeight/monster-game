@@ -146,6 +146,9 @@ let joinName = (() => { try { return localStorage.getItem('sg_last_name') || 'Pl
 let joinSet = 'C';
 let joinError = '';
 let desktopMode = false; // desktop mode — splits view into board iframe (left) + player controls (right)
+// v0.6.13: Play Solo — /player?solo=CODE from the board lobby: Desktop Mode, code filled in, host board in the WATCH panel
+const soloCode = (() => { const s = new URLSearchParams(location.search).get('solo') || ''; return /^[A-Za-z0-9]{4}$/.test(s) ? s.toUpperCase() : null; })();
+if (soloCode) { joinCode = soloCode; desktopMode = true; }
 
 // Session key for reconnection (persisted to localStorage so refresh auto-rejoins)
 let mySessionKey = (() => { try { return localStorage.getItem('sg_session_key') || null; } catch(e){ return null; } })();
@@ -234,6 +237,11 @@ function connect() {
           else pendingRollValue = rv;
         }
       } else {
+        // v0.6.13: solo — a saved session from another room doesn't count; show the solo join screen instead
+        if (soloCode && msg.game && msg.game.roomCode && msg.game.roomCode !== soloCode && myIdx === null && msg.myIdx !== undefined && msg.myIdx !== null) {
+          mySessionKey = null; try { localStorage.removeItem('sg_session_key'); } catch(e){}
+          G = null; myIdx = null; renderJoin(); return;
+        }
         G = msg.game;
         if (msg.myIdx !== undefined) myIdx = msg.myIdx;
         if (msg.hand !== undefined) myHand = msg.hand;

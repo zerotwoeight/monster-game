@@ -1,4 +1,4 @@
-/* tilepanel.css v1.1 (2026-11-16): v1.1 board wiring — .tp-wrap, .tp-follow, .tp-static, .tp-empty. v1.0 — Active tile panel (board right rail). See js/board-tilepanel.js. */
+/* tilepanel.css v1.3 (2026-12-03: follow-pulse glow under the mini card) (v1.1 2026-11-16): v1.1 board wiring — .tp-wrap, .tp-follow, .tp-static, .tp-empty. v1.0 — Active tile panel (board right rail). See js/board-tilepanel.js. */
 .tp-head{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:var(--parch-sub,#6b5a3a);margin-bottom:6px;flex-shrink:0;}
 .tp-head b{font-weight:600;}
 .tp-hero{position:relative;flex:1;min-height:0;border-radius:8px;overflow:hidden;background:#111 center/cover no-repeat;}
@@ -29,7 +29,7 @@
 /* v1.2 (board v0.8.5, perf): the pulse no longer animates box-shadow (a full repaint every frame). The low glow sits on the tile,
    the high glow is a layer on .tile-body that only fades in and out (compositor only). Same look. */
 .tile-inner.tp-pulse{box-shadow:0 0 0 2px var(--tp-col,#fff),0 0 10px 1px var(--tp-col,#fff);}
-.tile-body:has(> .tile-inner.tp-pulse)::after{content:'';position:absolute;inset:0;border-radius:6px;pointer-events:none;z-index:3;
+.tile-body:has(> .tile-inner.tp-pulse)::after{content:'';position:absolute;inset:0;border-radius:6px;pointer-events:none;z-index:0;   /* v1.3: under the mini summon card (was 3, drew over it in setup / play) */
   box-shadow:0 0 0 3px var(--tp-col,#fff),0 0 26px 6px var(--tp-col,#fff);opacity:0;will-change:opacity;animation:sgGlowPulse 1.6s ease-in-out infinite;}
 .tile-body:has(> .tile-inner.tp-pulse.tp-static)::after,.fx-reduced .tile-body::after{animation:none;opacity:0;}
 @keyframes sgGlowPulse{0%,100%{opacity:0}50%{opacity:1}}

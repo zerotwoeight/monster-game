@@ -86,7 +86,7 @@ function typeEff(atkMon, defType) {
   const best = Math.max(mod1, mod2); // mirrors server typeMultiplier Math.max() logic
   if (best >= 2)   return {label:'Strong', cls:'strong'};
   if (best <= 0.5) return {label:'Weak',   cls:'weak'};
-  return {label:'1× Neutral', cls:'neutral'};
+  return {label:'Neutral', cls:'neutral'};   // v0.6.03: was '1× Neutral' (v1 wording)
 }
 
 // ─── TOAST ──────────────────────────────────────────────────────────────────
@@ -166,11 +166,35 @@ function updateHandStrip(show = true, mode = null) {
   if (lbl) { lbl.innerHTML = mode ? mode.label : 'Your Hand'; lbl.classList.toggle('hand-label-cta', !!mode); }
   if (!show || !myHand.length) { ha.classList.remove('visible'); return; }
   ha.classList.add('visible');
-  hs.innerHTML = `<div class="scroll-inner">${myHand.map((m, i) => {
-    const card = renderCard(m, Object.assign({size:'mini'}, mode && mode.opts ? mode.opts(m) : {}));
+  // v0.6.16: held hand (shop-lab v1.8 option A) — mini art in an overlapping row with a gentle arc; every card always fits
+  const html = `<div class="hh-row" id="hh-row">${myHand.map((m, i) => {
+    const o = mode && mode.opts ? mode.opts(m) : {};
+    const cls = ['hh-card', o.typeAdvantage ? 'home' : '', o.typeWeak ? 'weak' : '', (o.dim || m.canUse === false) ? 'dim' : ''].join(' ');
     const tap = mode ? `${mode.tap}(${i})` : `showCardDetail(${m.iid})`;
-    return `<div onclick="${tap}" style="cursor:pointer;position:relative;flex-shrink:0;">${card}</div>`;
+    const hpPct = m.maxHp ? Math.max(0, Math.min(100, Math.round(m.hp / m.maxHp * 100))) : 100;
+    return `<div class="${cls}" onclick="${tap}" style="--c:${TYPE_COLOR[m.type] || '#8a8aa0'}"><img src="${monsterMiniSrc(m.id)}" alt="" onerror="this.style.visibility='hidden'">${hpPct < 100 ? `<div class="hh-hp"><i style="width:${hpPct}%"></i></div>` : ''}<div class="hh-band"></div></div>`;
   }).join('')}</div>`;
+  // v0.6.17: only rebuild when the hand actually changed — rebuilding on every render() re-created the images and
+  // replayed the transform transition, so the strip flickered on each tap
+  if (hs._hhHtml === html && document.getElementById('hh-row')) { _hhLayout(); return; }   // same hand: just re-fit (no flicker, no transition)
+  hs._hhHtml = html;
+  hs.innerHTML = html;
+  _hhLayout();
+  if (!updateHandStrip._ro) { try { updateHandStrip._ro = new ResizeObserver(() => _hhLayout()); updateHandStrip._ro.observe(hs); } catch (e) {} }
+}
+const HAND_STRIP = { w:78, gap:-10, arc:4, drop:6 };   // v0.6.16: tuned in shop-lab v1.8
+function _hhLayout() {
+  const row = document.getElementById('hh-row'); if (!row) return;
+  const cards = row.querySelectorAll('.hh-card'), n = cards.length, S = HAND_STRIP;
+  const W = row.clientWidth; if (!W || !n) return;
+  const cw = Math.min(S.w, W / Math.max(1, n * 0.6)), ch = cw * 268 / 184;
+  const gap = n > 1 ? Math.min(S.gap, (W - cw * n) / (n - 1)) : 0, total = cw * n + gap * (n - 1), x0 = (W - total) / 2;
+  row.style.height = (ch + S.drop + 8) + 'px';
+  cards.forEach((c, i) => {
+    const t = n > 1 ? (i / (n - 1)) * 2 - 1 : 0;
+    c.style.width = cw + 'px'; c.style.left = (x0 + i * (cw + gap)) + 'px'; c.style.zIndex = 10 + i;
+    c.style.transform = `translateY(${t * t * S.drop}px) rotate(${t * S.arc}deg)`;
+  });
 }
 
 // v0.5.12: home-field effect of a tile element on a summon (defender boost/debuff rule)

@@ -242,6 +242,8 @@ let savedRoomCode = new URLSearchParams(location.search).get('room') || '';
 const isSpectator = window.location.pathname.includes('/spectate');
 let spectatorJoined = false; // true once spectate_connect is acknowledged
 const isEmbed = new URLSearchParams(location.search).get('embed') === 'true'; // desktop mode — skip spectator join UI, auto-connect
+const isSolo = isEmbed && !isSpectator && new URLSearchParams(location.search).get('solo') === '1';   // v0.8.12: Play Solo — the host board inside the player's Desktop Mode
+if (isEmbed) document.documentElement.classList.add('sg-embed'); // v0.8.11: player Desktop Mode — hides full screen + FPS counter (css/board.css)
 // Tile element cache — keeps img/GIF elements alive across renders
 // so token moves don't cause image flicker or GIF restarts
 const tileElCache = new Map(); // tileIdx → { el: HTMLElement, contentKey: string }

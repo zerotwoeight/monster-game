@@ -1,4 +1,4 @@
-/* board.css v0.8.0 (2026-11-21): board layout (title, dial, round, player frames, crown, owner-colour tiles, colour tokens) + Log-tab resize fix — see the block at the end */
+/* board.css v0.8.13 (2026-12-03: tile glows under the mini summon cards) (v0.8.0 2026-11-21): board layout (title, dial, round, player frames, crown, owner-colour tiles, colour tokens) + Log-tab resize fix — see the block at the end */
 :root {
   --bg:#0d0e1c; --bg-deep:#10111e; --surface:#1c1e2b; --surface2:#1e2030;
   --border:#272a38; --border2:#3f424d;
@@ -77,13 +77,13 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(
 .tile.active-tile .tile-inner{box-shadow:0 0 0 2px var(--gold-glow),0 0 18px rgba(201,160,90,.4);border-radius:6px;}
 /* v0.8.5 perf: pulses fade a glow layer instead of animating box-shadow (same look, no per-frame repaint) */
 .tile.bonus-tile .tile-inner{box-shadow:0 0 0 2px #fff5,0 0 10px rgba(255,255,255,.18);border-radius:6px;}
-.tile.bonus-tile .tile-body::before{content:'';position:absolute;inset:0;border-radius:6px;pointer-events:none;z-index:3;box-shadow:0 0 0 2px #fffc,0 0 22px rgba(255,255,255,.38);opacity:0;will-change:opacity;animation:sgGlowPulse 2.4s ease-in-out infinite;}
+.tile.bonus-tile .tile-body::before{content:'';position:absolute;inset:0;border-radius:6px;pointer-events:none;z-index:0;box-shadow:0 0 0 2px #fffc,0 0 22px rgba(255,255,255,.38);opacity:0;will-change:opacity;animation:sgGlowPulse 2.4s ease-in-out infinite;}
 @keyframes sgGlowPulse{0%,100%{opacity:0}50%{opacity:1}}
 .tile-synergy-badge{position:absolute;top:2px;right:2px;font-size:8px;line-height:1;opacity:.9;pointer-events:none;z-index:3;text-shadow:0 0 4px #000;}
 .chip-mono-badge{display:inline-block;font-size:9px;margin-left:4px;opacity:.9;vertical-align:middle;}
 .chip-mono-label{font-size:8px;letter-spacing:.03em;opacity:.8;margin-left:2px;}
 .tile-inner{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:4px 3px 4px;position:relative;border-radius:6px;overflow:hidden;}
-.tile-badge{position:absolute;top:62%;left:50%;transform:translateX(-50%);pointer-events:none;z-index:1;}
+.tile-badge{position:absolute;top:62%;left:50%;transform:translateX(-50%);pointer-events:none;z-index:1;}   /* v0.8.13: tile glows (Synergy, Sanction offer) sit at z 0, under this mini card */
 .tile-idx{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-size:20px;color:rgba(255,255,255,.92);line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700;text-shadow:0 1px 5px rgba(0,0,0,.95);}
 .tile-icon{font-size:17px;margin-top:2px;}
 .tile-name{font-size:10px;font-weight:500;letter-spacing:.03em;text-transform:uppercase;text-align:center;line-height:1.2;margin-top:3px;}
@@ -177,7 +177,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(
 .chip-sanc-tag{font-family:'Cinzel',serif;font-size:8px;font-weight:700;letter-spacing:.12em;padding:2px 5px;border-radius:3px;background:#a8434a;color:#fff;margin-left:4px;vertical-align:middle;}
 .chip-dot.sanc{border-radius:50%;box-shadow:0 0 0 2px #e0565b;filter:saturate(.55) brightness(.85);}
 .tile-inner.sx-offer{box-shadow:0 0 0 2px #e0565b,0 0 14px 2px rgba(224,86,91,.55);}
-.tile-body:has(> .tile-inner.sx-offer)::after{content:'';position:absolute;inset:0;border-radius:6px;pointer-events:none;z-index:3;box-shadow:0 0 0 4px #ff8a80,0 0 32px 10px rgba(224,86,91,.85);opacity:0;will-change:opacity;animation:sgGlowPulse 1.4s ease-in-out infinite;}
+.tile-body:has(> .tile-inner.sx-offer)::after{content:'';position:absolute;inset:0;border-radius:6px;pointer-events:none;z-index:0;box-shadow:0 0 0 4px #ff8a80,0 0 32px 10px rgba(224,86,91,.85);opacity:0;will-change:opacity;animation:sgGlowPulse 1.4s ease-in-out infinite;}
 .tile-inner.sx-picked{box-shadow:0 0 0 3px #ffb74d,0 0 26px 6px rgba(255,183,77,.7) !important;}
 @keyframes sxPulse{0%,100%{box-shadow:0 0 0 2px #e0565b,0 0 14px 2px rgba(224,86,91,.55)}50%{box-shadow:0 0 0 4px #ff8a80,0 0 32px 10px rgba(224,86,91,.85)}}
 .fortune-num{position:absolute;left:50%;top:50%;z-index:6;pointer-events:none;font-family:'Cinzel',serif;font-weight:900;line-height:1;transform:translate(-50%,-50%) rotate(var(--fr,0deg));}   /* v0.6.35 Fortune */
@@ -573,3 +573,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(
 .tp-holder{flex:1;min-height:0;display:flex;flex-direction:column;position:relative;}
 .tp-back{position:absolute;left:50%;bottom:62px;transform:translateX(-50%);z-index:5;white-space:nowrap;background:rgba(16,14,28,.88);color:#fff;border:1px solid rgba(255,215,122,.6);border-radius:12px;padding:4px 12px;font:600 11px Inter,sans-serif;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.5);}
 .tp-back:hover{background:rgba(42,31,74,.95);}
+
+/* v0.8.11: embedded in the player's Desktop Mode — no full screen button (or its divider) and no frame counter; ⚙ stays */
+html.sg-embed #fs-btn, html.sg-embed #fs-btn + .vdiv, html.sg-embed #sg-fps { display: none !important; }
+
+/* v0.8.12: Play Solo button, bottom right of the lobby Players panel */
+.lobby-solo-btn{font-family:'Cinzel',serif;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:#e8c98a;background:rgba(201,160,90,.08);border:1px solid rgba(201,160,90,.7);border-radius:8px;padding:9px 18px;cursor:pointer;transition:background .15s,color .15s}
+.lobby-solo-btn:hover{background:#c9a05a;color:#1a1710}

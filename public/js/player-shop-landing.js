@@ -356,6 +356,35 @@ function openSanctionOmenDetail(i) {
   });
 }
 
+// v0.6.09: simpler waiting screen — one turn line (who + what they're doing, 🏆 standings), the ring, your hand.
+// Recent events, the player chips, the Following pill and the ring hint are gone.
+const _WAIT_DOING = [
+  [/^shop/, 'shopping'], [/^roll/, 'rolling'], [/^turn_summary/, 'starting their turn'],
+  [/landing/, 'choosing a tile'], [/claim/, 'claiming a tile'], [/battle|stalemate/, 'battling'],
+  [/own/, 'on their tile'], [/chest/, 'opening a chest'], [/temple/, 'at the Temple'], [/heal_tile/, 'at the Healing Spring'],
+  [/well/, 'at the Mana Well'], [/wildcard/, 'playing a Wild Card'], [/^sanction/, 'taking a Sanction turn'], [/^setup/, 'placing a summon'],
+];
+function _waitDoing() { const ph = (G && G.phase) || ''; for (const [re, t] of _WAIT_DOING) if (re.test(ph)) return t; return 'taking their turn'; }
+function _standingsOrder() {
+  const rank = p => p.eliminated ? 2 : p.sanctioned ? 1 : 0;
+  return G.players.slice().sort((a, b) => rank(a) - rank(b) || (b.tileCount || 0) - (a.tileCount || 0) || (b.mana || 0) - (a.mana || 0));
+}
+function openStandings() {
+  closeStandings();
+  const rows = _standingsOrder().map((p, i) => `<div class="st-row${p.eliminated ? ' out' : ''}${p.idx === G.currentPlayer ? ' now' : ''}">
+      <span class="st-n">${i === 0 && !p.eliminated ? '<i class="st-ico" style="--ico:url(\'/img/icons/Crown.svg\')"></i>' : i + 1}</span>
+      <svg width="14" height="14" viewBox="0 0 20 20">${sigilShape(p.idx, 10, 10, 5, p.color)}</svg>
+      <span class="st-name" style="color:${p.color}">${p.name}${p.idx === myIdx ? ' (you)' : ''}</span>
+      ${p.sanctioned ? '<span class="st-tag">⛓ Sanctioned</span>' : p.eliminated ? '<span class="st-tag out">Out</span>' : ''}
+      <span class="st-v"><b>${p.tileCount || 0}</b> tiles</span><span class="st-v"><b>${p.mana}</b>✦</span></div>`).join('');
+  const el = document.createElement('div');
+  el.id = 'standings-overlay'; el.className = 'st-overlay';
+  el.innerHTML = `<div class="st-sheet" onclick="event.stopPropagation()"><div class="st-title"><i class="st-ico" style="--ico:url('/img/icons/Trophy.svg')"></i>Standings<span>Round ${G.round || 1}${G.roundLimit ? ' of ' + G.roundLimit : ''}</span></div>${rows}<div class="st-foot">Most tiles, then most Mana</div></div>`;
+  el.onclick = closeStandings;
+  document.body.appendChild(el);
+}
+function closeStandings() { const o = document.getElementById('standings-overlay'); if (o) o.remove(); }
+
 function renderWaiting() {
   const me = G.players[myIdx];
   const _sx = !!(me && me.sanctioned);   // v0.5.34: no hand strip while Sanctioned
@@ -367,32 +396,17 @@ function renderWaiting() {
   // v0.5.11: ring auto-follows the active player until the viewer browses
   if (_ringFollow) { const t = _ringFollowTarget(false); if (t != null) _waitCarouselIdx = t; }
 
-  const currentP = G.players[G.currentPlayer];
-  const chips = G.players.map(p => `
-    <div class="wc-player-chip${p.idx===G.currentPlayer?' active':''}">
-      <svg width="14" height="14" viewBox="0 0 20 20">${sigilShape(p.idx,10,10,5,p.color)}</svg>
-      <span style="color:${p.color}">${p.name}${p.idx===myIdx?' (you)':''}</span>
-      ${p.sanctioned ? '<span class="wc-sanc-tag">⛓</span>' : ''}
-      <span style="color:var(--text-mute);font-size:11px">${p.tileCount}✦${p.mana}</span>
-    </div>`).join('');
-
-  const events = G.events.slice(0,6).map(e =>
-    `<div class="wc-event-row">${e.text}</div>`).join('') ||
-    '<div class="wc-event-row" style="color:var(--text-mute)">No events yet</div>';
+  const cp = G.players[G.currentPlayer];
+  const line = _ringFollow
+    ? `<span class="wt-dot" style="--p:${cp?.color}"></span><b style="color:${cp?.color}">${cp?.name || '?'}</b><span class="wt-doing">· ${_waitDoing()}</span>`
+    : `<button class="wt-back" onclick="ringSetFollow(true)">Looking around · <b style="color:${cp?.color}">follow ${cp?.name || ''}</b></button>`;
 
   document.getElementById('main-content').innerHTML = `
     <div class="wc-wrap">
-      <div class="wc-whose">
-        <div class="waiting-pulse"></div>
-        <span style="color:${currentP?.color};font-weight:600">${currentP?.name||'?'}</span>
-        <span style="color:var(--text-mute)">'s turn</span>
-        <button class="br-follow wc-follow${_ringFollow ? ' on' : ''}" onclick="ringSetFollow(${!_ringFollow})"><span class="br-dot"></span>${_ringFollow ? 'Following' : `Follow ${currentP ? currentP.name : ''}`}</button>
-      </div>
+      <div class="wt-line">${line}<button class="wt-trophy" onclick="openStandings()" aria-label="Standings"><i class="st-ico" style="--ico:url('/img/icons/Trophy.svg')"></i></button></div>
       ${me && me.sanctioned ? _sanctionStandingHTML(me) : ''}
       ${buildBoardRing(_waitCarouselIdx, false, false, true)}
-      <div class="wc-players-strip">${chips}</div>
       ${synergyBannerHTML()}
-      <div class="wc-events"><div class="screen-label" style="margin-bottom:6px">Recent Events</div>${events}</div>
     </div>`;
   attachBoardRing();
 }
@@ -403,95 +417,263 @@ function moveWaitCarousel(dir) {
 }
 
 // ─── SHOP ────────────────────────────────────────────────────────────────────
+// v0.6.02: Shop redesign (from /shop-lab.html v1.1). Buy / Sell tabs, cards fanned in an arc with the middle offer
+// in front. Only the front card plays its animation; the others are stills. Swipe, ← →, or tap a side card to bring
+// it forward; tap the front card for the detail sheet (Buy / Sell live there, as before). Sizes itself from the
+// space it has, so it fits a 360 phone and Desktop Mode's PLAY panel.
+const SHOP_FAN = { cw: 164, cwPct: 0.44, angle: 11.5, pivot: 235, drop: 6, side: 0.9, dim: 0.6, lift: 0, ms: 550, rise: 0.25 };   // v0.6.04: user's tuning (shop-lab v1.3)
+// v0.6.04: compact fan for Claim / Own tile / Temple / Battle (tuned in shop-lab v1.3; screens not built yet)
+const HAND_FAN = { cw: 128, cwPct: 0.32, angle: 9.5, pivot: 265, drop: 0, side: 0.9, dim: 0.6, lift: 0, ms: 450, rise: 0.17 };
+const _SF_BASE_W = 130;   // .summon-card.full width (card.css)
 let _shopRenderKey = null;
+let _sf = { turn: null, tab: 'buy', focus: { buy: 0, sell: 0 } };
+function _sfReduced() { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } }
+function _sfItems() { return _sf.tab === 'buy' ? (G.shopOffers || []) : myHand; }
+
 function renderShop() {
   const me = G.players[myIdx];
-  // v0.5.51: a second update while the shop is open (tally finished, someone reconnecting…) used to rebuild
-  // the cards and snap the carousel back to the start. Same shop + same hand + same Mana → leave it alone;
-  // anything else changed → rebuild but keep the scroll positions.
+  // v0.5.51: same shop + same hand + same Mana → leave it alone (keeps the fan where the player left it)
   const _key = JSON.stringify([G.round, G.currentPlayer, (G.shopOffers||[]).map(m => (m.iid ?? m.id) + ':' + (m.price ?? m.cost)), myHand.map(m => m.iid + ':' + m.hp), me.mana, me.wcShop]);
-  const _buyEl = document.getElementById('shop-buy-scroll');
-  if (_key === _shopRenderKey && _buyEl && _buyEl.isConnected) { updateStatusBar(true); return; }
-  const _keepScroll = _buyEl ? { buy: _buyEl.scrollLeft, sell: (document.getElementById('shop-sell-scroll')||{}).scrollLeft || 0 } : null;
+  const _stage = document.getElementById('sf-stage');
+  if (_key === _shopRenderKey && _stage && _stage.isConnected) { updateStatusBar(true); return; }
   _shopRenderKey = _key;
+  // a new shop visit: Buy tab (Sell if the hand is full), middle card in front
+  const turnKey = G.round + ':' + G.turnCount + ':' + G.currentPlayer;
+  if (_sf.turn !== turnKey) {
+    _sf.turn = turnKey;
+    _sf.tab = myHand.length >= 5 ? 'sell' : 'buy';
+    _sf.focus = { buy: Math.floor(((G.shopOffers || []).length - 1) / 2), sell: Math.floor((myHand.length - 1) / 2) };
+  }
+  _sf.focus.buy = Math.max(0, Math.min((G.shopOffers || []).length - 1, _sf.focus.buy));
+  _sf.focus.sell = Math.max(0, Math.min(myHand.length - 1, _sf.focus.sell));
   updateStatusBar(true);
-  updateHandStrip(false);   // v0.5.07: Sell row already shows the hand
+  updateHandStrip(false);   // the Sell tab shows the hand
   document.getElementById('main-content').classList.add('no-hand');
 
-  const priceOf = (m) => m.price ?? m.cost;   // v0.5.60: Levy / Bargain / Patronage
-  const canAfford = (m) => me.mana >= priceOf(m) && myHand.length < 5;
-
-  // v0.5.06: tapping a card opens the shared detail sheet (Buy lives there)
-  const buyCards = G.shopOffers.map((m, i) => {
-    const card = renderCard(m, { size:'full', dim: !canAfford(m), onclick: `openShopDetail('buy', ${i})` });
-    if (priceOf(m) === m.cost) return card;
-    const up = priceOf(m) > m.cost;
-    return `<div style="flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:3px">${card}
-      <div style="font-size:11px;font-weight:700;color:${up ? '#f0a0a0' : '#8fe0a2'}"><s style="opacity:.55;font-weight:400">${m.cost}</s> ${priceOf(m)} ✦</div></div>`;
-  }).join('');
-  // v0.5.60: shop modifiers pill
+  // shop modifiers (v0.5.60): one centred pill
   const sh = me.wcShop, lev = me.wcEffects && me.wcEffects.levy;
   let modPill = '';
   if (sh && sh.kind === 'patronage') modPill = `🃏 <b>Patronage</b>: buys are free · ${sh.left} shop${sh.left !== 1 ? 's' : ''} left · skip or sell: +8✦`;
-  else if (sh && lev) modPill = `🃏 <b>Bargain</b> and <b>Levy</b> cancel out: full price this shop · skip or sell: +3✦`;
-  else if (sh) modPill = `🃏 <b>Bargain</b>: half price this shop only · skip or sell: +3✦`;
-  else if (lev) modPill = `🃏 <b>Levied</b>: everything costs +50% this shop`;
-  const modHTML = modPill ? `<div class="shop-mod-pill${lev && !sh ? ' bad' : ''}">${modPill}</div>` : '';
-
-  const sellCards = myHand.length === 0
-    ? `<div style="padding:14px 0;color:var(--text-mute);font-size:13px">Hand is empty</div>`
-    : myHand.map((m, i) => {
-        const sv = _sellValue(m);
-        return `<div style="flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:3px">
-          ${renderCard(m, {size:'full', showCost:false, onclick:`openShopDetail('sell', ${i})`})}
-          <div style="font-size:11px;color:var(--gold-glow);font-weight:600">+${sv} ✦</div>
-        </div>`;
-      }).join('');
+  else if (sh && lev) modPill = `🃏 <b>Bargain</b> and <b>Levy</b> cancel out · skip or sell: +3✦`;
+  else if (sh) modPill = `🃏 <b>Bargain</b>: half price this shop · skip or sell: +3✦`;
+  else if (lev) modPill = `🃏 <b>Levied</b>: +50% this shop`;
+  const full = myHand.length >= 5;
 
   document.getElementById('main-content').innerHTML = `
-    <div class="mana-collect-banner">
-      <span class="mana-collect-icon">✦</span>
-      <span class="mana-collect-text"><strong>${me.mana} Mana</strong> available</span>
-    </div>
-    <div class="screen-section" style="padding-bottom:0">
-      <div class="screen-label">Shop</div>
-    </div>
-    <div class="shop-one-action-note">One action only — buy <em>or</em> sell, then roll. Or skip.</div>
-    ${modHTML}
-    <div class="shop-section-hdr">Buy${myHand.length >= 5 ? ' <span style="color:#e05555;font-size:11px;font-weight:700;margin-left:6px">✕ HAND FULL (5/5)</span>' : ` <span style="color:var(--text-mute);font-size:11px;margin-left:6px">(${myHand.length}/5)</span>`}</div>
-    ${myHand.length >= 5 ? `<div style="background:#3a1515;border:1px solid #e05555;border-radius:8px;padding:8px 12px;font-size:12px;color:#e08888;margin:0 0 8px">Sell a summon first to make room</div>` : ''}
-    <div class="shop-cards-wrap">
-      <div class="shop-cards-scroll" id="shop-buy-scroll"><div class="scroll-inner">${buyCards}</div></div>
-      ${scrollNavHTML('shop-buy-scroll','shop-buy-dot',G.shopOffers.length)}
-    </div>
-    <div class="shop-section-hdr" style="margin-top:14px">Sell from Hand</div>
-    <div class="shop-cards-wrap">
-      <div class="shop-cards-scroll" id="shop-sell-scroll"><div class="scroll-inner">${sellCards}</div></div>
-      ${myHand.length > 1 ? scrollNavHTML('shop-sell-scroll','shop-sell-dot',myHand.length) : ''}
+    <div class="sf-wrap">
+      <div class="sf-title"><h2>Shop</h2><span>one buy or sell</span></div>
+      <div class="sf-tabs">
+        <button class="sf-tab${_sf.tab === 'buy' ? ' on' : ''}" onclick="shopTab('buy')">Buy<span class="sf-n">${(G.shopOffers || []).length}</span></button>
+        <button class="sf-tab${_sf.tab === 'sell' ? ' on' : ''}" onclick="shopTab('sell')">Sell<span class="sf-n">${myHand.length}</span></button>
+      </div>
+      <div class="sf-state" id="sf-state"></div>
+      <div class="sf-stage" id="sf-stage"></div>
+      <div class="sf-count" id="sf-count"></div>
     </div>`;
+  document.getElementById('main-content').dataset.sfPill = modPill;
+  document.getElementById('main-content').dataset.sfFull = full ? '1' : '';
+  _sfBuild();
 
-  attachShopScrollListener('shop-buy-scroll','shop-buy-dot',G.shopOffers.length);
-  attachShopScrollListener('shop-sell-scroll','shop-sell-dot',myHand.length);
-  if (_keepScroll) {
-    const b = document.getElementById('shop-buy-scroll'), sl = document.getElementById('shop-sell-scroll');
-    if (b) { b.style.scrollSnapType = 'none'; b.scrollLeft = _keepScroll.buy; requestAnimationFrame(() => { b.style.scrollSnapType = ''; b.dispatchEvent(new Event('scroll')); }); }
-    if (sl) sl.scrollLeft = _keepScroll.sell;
-  }
-
-  // v0.5.06: no Select/Buy button here — Buy/Sell live in the detail sheet. Skip stays.
   selectedIid = null;
   const ab = document.getElementById('action-bar');
   ab.classList.add('visible');
-  ab.innerHTML = `<div class="shop-tap-hint">Tap a card above to <b>buy</b> or <b>sell</b></div>
-    <button class="action-btn secondary" onclick="${sh ? 'shopSkipTap(this)' : "send('skip_shop')"}">${sh ? `Skip Shop · +${sh.kind === 'patronage' ? 8 : 3}✦` : 'Skip Shop'}</button>`;
+  ab.innerHTML = `<button class="action-btn secondary sf-skip" onclick="${sh ? 'shopSkipTap(this)' : "send('skip_shop')"}">${sh ? `Skip · +${sh.kind === 'patronage' ? 8 : 3}✦` : 'Skip'}</button>
+    <button class="action-btn primary sf-buy" id="sf-buy" onclick="_sfQuickAct()"></button>`;
+  _sfBtn();
 }
+// v0.6.19: quick Buy / Sell next to Skip — acts on the card in front, no detail sheet needed
+function _sfBtn() {
+  const b = document.getElementById('sf-buy'); if (!b) return;
+  const me = G.players[myIdx], list = _sfItems(), m = list[_sf.focus[_sf.tab]];
+  if (!m) { b.disabled = true; b.textContent = _sf.tab === 'buy' ? 'Buy' : 'Sell'; return; }
+  if (_sf.tab === 'buy') {
+    const p = m.price ?? m.cost;
+    b.disabled = myHand.length >= 5 || p > me.mana;
+    b.textContent = myHand.length >= 5 ? 'Hand full' : p > me.mana ? `Short ${p - me.mana}✦` : `Buy · ${p}✦`;
+  } else { b.disabled = false; b.textContent = `Sell · +${_sellValue(m)}✦`; }
+}
+function _sfQuickAct() {
+  const m = _sfItems()[_sf.focus[_sf.tab]]; if (!m) return;
+  selectedIid = m.iid;
+  if (_sf.tab === 'buy') doBuy(); else doSell();
+}
+
+function shopTab(t) { if (_sf.tab === t) return; _sf.tab = t; document.querySelectorAll('.sf-tab').forEach((b, i) => b.classList.toggle('on', (i === 0) === (t === 'buy'))); _sfBuild(); _sfBtn(); }
+
+function _sfBuild() {
+  const stage = document.getElementById('sf-stage'); if (!stage) return;
+  const me = G.players[myIdx], mc = document.getElementById('main-content');
+  const list = _sfItems(), buy = _sf.tab === 'buy';
+  const priceOf = (m) => m.price ?? m.cost;
+  const full = myHand.length >= 5;
+  // state line: the shop modifier pill on Buy, "Hand full" when it matters
+  const pill = mc.dataset.sfPill, lev = me.wcEffects && me.wcEffects.levy && !me.wcShop;
+  document.getElementById('sf-state').innerHTML = buy
+    ? (full ? `<span class="sf-chip bad">Hand full: sell first</span>` : pill ? `<span class="sf-chip${lev ? ' bad' : ''}">${pill}</span>` : '')
+    : '';
+  if (!list.length) { stage.innerHTML = `<div class="sf-empty">${buy ? 'Nothing for sale' : 'Your hand is empty'}</div>`; document.getElementById('sf-count').innerHTML = ''; return; }
+  stage.innerHTML = list.map((m, i) => {
+    let badge;
+    if (!buy) badge = `<span class="sf-badge refund">+${_sellValue(m)}✦</span>`;
+    else {
+      const p = priceOf(m);
+      if (p > me.mana) badge = `<span class="sf-badge short">short ${p - me.mana}✦</span>`;
+      else badge = `<span class="sf-badge price">${p !== m.cost ? `<s>${m.cost}</s>` : ''}${p}✦</span>`;
+    }
+    const dim = buy && (priceOf(m) > me.mana || full);
+    return `<div class="sf-card" data-i="${i}">${renderCard(m, { size: 'full', showCost: false, dim })}${badge}</div>`;
+  }).join('');
+  stage.querySelectorAll('.sf-card').forEach(c => c.onclick = (e) => {
+    e.stopPropagation();
+    if (_sfSwiped) return;
+    const i = +c.dataset.i;
+    if (i === _sf.focus[_sf.tab]) openShopDetail(_sf.tab, i); else shopFocus(i);
+  });
+  _sfAttachSwipe(stage);
+  _sfLayout(true);
+}
+
+let _sfWrapLeft = false;   // even hands: the odd card out sits on the side you're moving towards
+function shopFocus(i) { const n = _sfItems().length; if (!n) return; _sfWrapLeft = i < _sf.focus[_sf.tab]; _sf.focus[_sf.tab] = ((i % n) + n) % n; _sfLayout(false); _sfBtn(); }
+
+// Arc layout (SHOP_FAN), sized from the stage
+function _sfLayout(instant) {
+  const stage = document.getElementById('sf-stage'); if (!stage) return;
+  const cards = stage.querySelectorAll('.sf-card'), list = _sfItems(), F = SHOP_FAN;
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const cw = Math.max(90, Math.min(F.cw, W * F.cwPct, (H - 20) / (268 / 184) / 1.08));
+  const zoom = cw / _SF_BASE_W;
+  if (cards[0]) cards[0].style.setProperty('--sfz', zoom);
+  const ch = cw * 1.43;   // v0.6.10: from the width — measuring before the art loads read it too short and lifted the front card off the top
+  const up = Math.min(H * F.rise, Math.max(0, H / 2 - ch / 2 - 8));   // never raise the fan off the top
+  const r = _sfReduced(), ms = instant || r ? 0 : F.ms;
+  const f = _sf.focus[_sf.tab];
+  const n = cards.length;
+  cards.forEach((c, i) => {
+    // v0.6.04: the fan wraps round, so the chosen card is always centred with the others spread evenly either side
+    let d = ((i - f) % n + n) % n; if (d > n / 2 || (d === n / 2 && _sfWrapLeft)) d -= n;
+    const front = d === 0, sc = front ? 1 : F.side;
+    c.style.setProperty('--sfz', zoom);
+    c.style.transformOrigin = `50% ${F.pivot}%`;
+    c.style.transition = ms ? `transform ${ms}ms cubic-bezier(.3,.7,.3,1), filter ${ms}ms, opacity ${ms}ms` : 'none';
+    c.style.transform = r
+      ? `translate(-50%,-50%) translate(${d * cw * 0.62}px,${-up}px) scale(${sc})`
+      : `translate(-50%,-50%) translateY(${(front ? -F.lift : Math.abs(d) * F.drop) - up}px) rotate(${d * F.angle}deg) scale(${sc})`;
+    c.style.zIndex = 20 - Math.abs(d);
+    c.style.filter = front ? 'none' : `brightness(${F.dim})`;
+    c.style.opacity = r && !front && Math.abs(d) > 1 ? 0 : 1;
+    c.classList.toggle('front', front);
+    // only the front card animates — the rest show the still PNG
+    const m = list[i], img = c.querySelector('.mc-art img');
+    if (m && m.id && img) {
+      const want = front ? monsterAnimSrc(m.id) : monsterCardSrc(m.id);
+      if (!img.src.endsWith(want)) { img.onerror = front ? function () { this.onerror = null; this.src = monsterCardSrc(m.id); } : null; img.src = want; }
+    }
+  });
+  const m = list[f];
+  const cnt = document.getElementById('sf-count');
+  if (cnt) cnt.innerHTML = m ? `<b>${m.name}</b> · ${f + 1} of ${list.length}` : '';
+}
+
+// swipe on the fan (a drag that moves the focus doesn't also count as a tap)
+let _sfSwiped = false;
+function _sfAttachSwipe(stage) {
+  if (stage._sfSwipe) return; stage._sfSwipe = true;
+  // v0.6.04: re-fit whenever the stage changes size (the action bar appears after the fan is built)
+  try { new ResizeObserver(() => { if (stage.isConnected) _sfLayout(true); }).observe(stage); } catch (e) {}
+  let sx = null;
+  stage.addEventListener('pointerdown', e => { sx = e.clientX; _sfSwiped = false; });
+  stage.addEventListener('pointerup', e => {
+    if (sx == null) return; const dx = e.clientX - sx; sx = null;
+    if (Math.abs(dx) > 30) { _sfSwiped = true; shopFocus(_sf.focus[_sf.tab] + (dx < 0 ? 1 : -1)); setTimeout(() => { _sfSwiped = false; }, 50); }
+  });
+}
+addEventListener('resize', () => { if (document.getElementById('sf-stage')) _sfLayout(true); });
+addEventListener('keydown', e => {
+  if (!document.getElementById('sf-stage') || document.getElementById('card-detail-overlay') || document.body.classList.contains('sg-tour-on')) return;
+  if (e.key === 'ArrowRight') shopFocus(_sf.focus[_sf.tab] + 1);
+  else if (e.key === 'ArrowLeft') shopFocus(_sf.focus[_sf.tab] - 1);
+});
+// ─── COMPACT HAND FAN (v0.6.04) — Claim, Own tile (swap), Temple, Battle ─────
+// Same wrap-round fan as the Shop, at HAND_FAN size, so the whole hand is visible at once.
+// fanMount(key, stageId, items, { card(m,i) → html, onFront(i), onFocus(i), focus })
+// The focus is remembered per key, so a re-render from a state update keeps the fan where it was.
+const _hf = {};   // key → { focus, wrapLeft }
+function fanHTML(id) { return `<div class="hf-stage" id="${id}"></div><div class="sf-count hf-count" id="${id}-count"></div>`; }
+function fanMount(key, stageId, items, o) {
+  const stage = document.getElementById(stageId); if (!stage) return;
+  const st = _hf[key] || (_hf[key] = { focus: o.focus != null ? o.focus : Math.floor((items.length - 1) / 2), wrapLeft: false });
+  st.focus = Math.max(0, Math.min(items.length - 1, st.focus));
+  stage._fan = { key, items, o };
+  stage.innerHTML = items.map((m, i) => `<div class="sf-card" data-i="${i}">${o.card(m, i)}</div>`).join('');
+  stage.querySelectorAll('.sf-card').forEach(c => c.onclick = (e) => {
+    e.stopPropagation(); if (stage._swiped) return;
+    const i = +c.dataset.i;
+    if (i === _hf[key].focus) { o.onFront && o.onFront(i); } else fanFocus(stageId, i);
+  });
+  if (!stage._hfInit) {
+    stage._hfInit = true;
+    let sx = null;
+    stage.addEventListener('pointerdown', e => { sx = e.clientX; stage._swiped = false; });
+    stage.addEventListener('pointerup', e => {
+      if (sx == null) return; const dx = e.clientX - sx; sx = null;
+      if (Math.abs(dx) > 30) { stage._swiped = true; fanFocus(stageId, _hf[stage._fan.key].focus + (dx < 0 ? 1 : -1)); setTimeout(() => { stage._swiped = false; }, 50); }
+    });
+    try { new ResizeObserver(() => { if (stage.isConnected) _fanLayout(stageId, true); }).observe(stage); } catch (e) {}
+  }
+  _fanLayout(stageId, true);
+}
+function fanFocus(stageId, i) {
+  const stage = document.getElementById(stageId); if (!stage || !stage._fan) return;
+  const { key, items, o } = stage._fan, n = items.length; if (!n) return;
+  const st = _hf[key];
+  st.wrapLeft = i < st.focus; st.focus = ((i % n) + n) % n;
+  _fanLayout(stageId, false);
+  o.onFocus && o.onFocus(st.focus);
+}
+function fanFocusIndex(key) { return _hf[key] ? _hf[key].focus : null; }
+function _fanLayout(stageId, instant) {
+  const stage = document.getElementById(stageId); if (!stage || !stage._fan) return;
+  const { key, items } = stage._fan, F = HAND_FAN, st = _hf[key];
+  const cards = stage.querySelectorAll('.sf-card'), n = cards.length;
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const cw = Math.max(70, Math.min(F.cw, W * F.cwPct, (H - 16) / (268 / 184) / 1.06));
+  const zoom = cw / _SF_BASE_W;
+  if (cards[0]) cards[0].style.setProperty('--sfz', zoom);
+  const ch = cw * 1.43;   // v0.6.10: from the width — measuring before the art loads read it too short and lifted the front card off the top
+  const up = Math.min(H * F.rise, Math.max(0, H / 2 - ch / 2 - 8));
+  const r = _sfReduced(), ms = instant || r ? 0 : F.ms, f = st.focus;
+  cards.forEach((c, i) => {
+    let d = ((i - f) % n + n) % n; if (d > n / 2 || (d === n / 2 && st.wrapLeft)) d -= n;
+    const front = d === 0, sc = front ? 1 : F.side;
+    c.style.setProperty('--sfz', zoom);
+    c.style.transformOrigin = `50% ${F.pivot}%`;
+    c.style.transition = ms ? `transform ${ms}ms cubic-bezier(.3,.7,.3,1), filter ${ms}ms, opacity ${ms}ms` : 'none';
+    c.style.transform = r
+      ? `translate(-50%,-50%) translate(${d * cw * 0.62}px,${-up}px) scale(${sc})`
+      : `translate(-50%,-50%) translateY(${(front ? -F.lift : Math.abs(d) * F.drop) - up}px) rotate(${d * F.angle}deg) scale(${sc})`;
+    c.style.zIndex = 20 - Math.abs(d);
+    c.style.filter = front ? 'none' : `brightness(${F.dim})`;
+    c.style.opacity = r && !front && Math.abs(d) > 1 ? 0 : 1;
+    c.classList.toggle('front', front);
+    const m = items[i], img = c.querySelector('.mc-art img');
+    if (m && m.id && img) {
+      const want = front ? monsterAnimSrc(m.id) : monsterCardSrc(m.id);
+      if (!img.src.endsWith(want)) { img.onerror = front ? function () { this.onerror = null; this.src = monsterCardSrc(m.id); } : null; img.src = want; }
+    }
+  });
+  const cnt = document.getElementById(stageId + '-count');
+  const m = items[f];
+  if (cnt) cnt.innerHTML = m ? `<b>${m.name}</b> · ${f + 1} of ${n}` : '';
+}
+
 // v0.5.60: skipping with a Bargain / Patronage active takes two taps
 let _shopSkipArmed = 0;
 function shopSkipTap(btn) {
   if (Date.now() - _shopSkipArmed < 3000) { _shopSkipArmed = 0; send('skip_shop'); return; }
   _shopSkipArmed = Date.now();
   const was = btn.textContent;
-  btn.textContent = 'Tap again to skip';
+  btn.textContent = 'Sure?';   // v0.6.19: short, the Skip button is narrower now
   setTimeout(() => { if (btn.isConnected && _shopSkipArmed && Date.now() - _shopSkipArmed >= 3000) { _shopSkipArmed = 0; btn.textContent = was; } }, 3100);
 }
 
@@ -721,21 +903,21 @@ function renderLandingChoice() {
 
   const optCards = _lcOptCardsHTML(pl.options, 'openLandingDetail');
 
+  // v0.6.11: compact — small landed dice beside the roll, no position chip / long header / tap hint, so the three options fit
+  const dd = me.lastDice, dbl = Array.isArray(dd) && dd.length === 2 && dd[0] === dd[1] && !(me.wcEffects && me.wcEffects.stumble);
   document.getElementById('main-content').innerHTML = `
-    <div class="roll-hero" style="padding-bottom:8px">
-      <div class="roll-position-chip">Currently on tile <span>${me.position}</span></div>
-      <div class="dice-tray" id="dice-tray-landed"></div>
-      <div class="roll-result-line">You rolled a ${pl.roll}!</div>
+    <div class="lc-roll">
+      <div class="dice-tray lc-dice" id="dice-tray-landed"></div>
+      <div class="lc-roll-txt"><div class="lc-rolled">You rolled a ${pl.roll}!</div>
+        <div class="lc-sub">${dbl ? '<span class="lc-dbl">DOUBLES!</span> ' : ''}Pick where to land</div></div>
     </div>
     <div class="lc-section">
-      <div class="lc-header">Choose Your Destination</div>
       <div class="lc-opts">${optCards}</div>
-      <div class="lc-tap-hint">Tap a tile to see details, then confirm with <b>Land here</b></div>
     </div>
     ${synergyBannerHTML()}`;
   // v0.5.30: the dice stay where they landed
   const _dt = document.getElementById('dice-tray-landed');
-  if (_dt) { DT.settled(_dt, me.lastDice); DT.callout(_dt, G); }
+  if (_dt) DT.settled(_dt, me.lastDice);
 }
 
 // v0.5.33: tile option cards shared by the landing choice and the Sanction turn pick
@@ -873,67 +1055,51 @@ function doChooseLanding(tilePos) {
 // Start your turn standing on a tile that holds someone else's summon (you lost or stalemated there, or it was
 // taken from under you) → Contest for free (fight; your turn ends after) or Skip for free (shop and roll as normal).
 // Phase is still 'stalemate' on the server; stalemateData = { tilePos, contest, wasStalemate, wild }.
+// v0.6.18: Contest redesign — CONTEST title, the rival's summon large on the tile backdrop (home / weak hint),
+// one line, the held-hand strip, Skip / Contest. Same actions as before.
 function renderStalemate() {
   const me = G.players[myIdx];
   updateStatusBar(true);
-  updateHandStrip(false);
-  document.getElementById('main-content').classList.add('no-hand');
+  updateHandStrip(true);
+  document.getElementById('main-content').classList.remove('no-hand');
 
   const sd = G.stalemateData || {};
   const tile = G.board[sd.tilePos ?? me.position];
   const defM = tile?.summon;
   const defOwner = (tile?.ownerId != null) ? G.players.find(p => p.idx === tile.ownerId) : null;
-  const elColor = TYPE_COLOR[tile?.element] || 'var(--accent)';
   const hasHand = myHand.some(m => m.hp > 0);
-
-  const why = sd.wasStalemate ? 'Your last battle here was a stalemate.'
-            : !defOwner        ? 'A wild monster holds this tile.'
-            : `${defOwner.name} holds this tile.`;
-
-  const handCards = myHand.length
-    ? myHand.map(m => renderCard(m, { size:'full', showCost:false })).join('')
-    : `<div style="padding:16px 0;color:var(--text-mute);font-size:12px;">No summons in hand</div>`;
+  const nm = defM ? defM.name : 'A summon';
+  const line = sd.wasStalemate
+    ? `Your last battle here was a stalemate · <b>${defOwner ? defOwner.name + "'s " : 'the wild '}${nm}</b> still holds it`
+    : defOwner ? `<b style="color:${defOwner.color}">${defOwner.name}'s</b> <b>${nm}</b> holds this tile · fight for it or move on`
+               : `A wild <b>${nm}</b> holds this tile · fight for it or move on`;
 
   document.getElementById('main-content').innerHTML = `
-    <div class="resolve-banner battle">
-      <span class="resolve-icon">⚔️</span>
-      <div>
-        <div class="resolve-title">Contest Tile ${tile ? tile.pos : ''}?</div>
-        <div class="resolve-sub">${why}</div>
-      </div>
-    </div>
-
-    <div style="padding:0 16px 4px;">
-      <div style="font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:var(--text-mute);font-family:'Cinzel',serif;margin-bottom:10px;">The Tile You're On</div>
-      <div style="display:flex;align-items:center;gap:14px;padding:14px;background:var(--surface);border-radius:12px;border:1px solid ${elColor}55;">
-        ${renderPlayerTileCard(tile)}
-        <div style="flex:1;min-width:0;">
-          ${defM ? renderCard(defM, { size:'full', showCost:false }) : `<div style="color:var(--text-mute);font-size:12px;">No summon</div>`}
-          <div style="font-size:11px;color:${defOwner ? defOwner.color : 'var(--text-mute)'};font-weight:600;margin-top:5px;">${defOwner ? defOwner.name + "'s summon" : 'Wild monster'}</div>
-        </div>
-      </div>
-    </div>
-
-    <div style="padding:16px 16px 4px;">
-      <div style="font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:var(--text-mute);font-family:'Cinzel',serif;margin-bottom:10px;">Your Hand</div>
-      <div class="picker-scroll" id="stalemate-hand-scroll"><div class="scroll-inner">${handCards}</div></div>
-      ${scrollNavHTML('stalemate-hand-scroll','stalemate-hand-dot',myHand.length)}
-    </div>
-
-    <div style="padding:12px 16px 0;font-size:12px;color:var(--text-dim);line-height:1.5;">
-      ⚔️ <strong style="color:var(--text)">Contest</strong> (free): pick a summon and fight for this tile. Your turn ends after the fight: no shop, no roll.
-      Backing out at the battle screen costs the normal retreat (up to <span style="color:var(--gold-glow)">8✦</span>).<br>
-      🚶 <strong style="color:var(--text)">Skip</strong> (free): shop and roll as normal.
+    <div class="hf-wrap own-wrap">
+      <div class="own-title">CONTEST</div>
+      <div class="hf-stage own-stage" id="own-stage"></div>
+      <div class="sf-count hf-count">${line}</div>
     </div>`;
-
-  attachShopScrollListener('stalemate-hand-scroll','stalemate-hand-dot',myHand.length);
+  if (tile && defM) {
+    _claimBg(tile.element, 'own-stage');
+    const sg = document.getElementById('own-stage');
+    sg.insertAdjacentHTML('beforeend', `<div class="sf-card own-solo" onclick="_contestDetail()">${_hfCard(defM, {})}</div>`);
+    _claimBgHint(defM, tile.element);
+    _ownLayout();
+    try { new ResizeObserver(() => { if (sg.isConnected) _ownLayout(); }).observe(sg); } catch (e) {}
+  }
 
   const ab = document.getElementById('action-bar');
   ab.classList.add('visible');
   ab.innerHTML = hasHand
     ? `<button class="action-btn secondary" onclick="doStalemateContinue()">Skip</button>
-       <button class="action-btn primary" onclick="doStalemateFight()">⚔️ Contest</button>`
+       <button class="action-btn primary" onclick="_contestTurn=G.turnCount;doStalemateFight()">⚔️ Contest</button>`
     : `<button class="action-btn primary" onclick="doStalemateContinue()">Skip</button>`;
+}
+function _contestDetail() {
+  const me = G.players[myIdx], sd = G.stalemateData || {}, t = G.board[sd.tilePos ?? me.position];
+  if (!t || !t.summon) return;
+  openDetailSheet([t.summon], 0, null, { title: t.ownerId != null ? 'Holding this tile' : 'Wild monster', renderItem: m => _groundSlide(m, t.element) });
 }
 
 // ─── CLAIM ──────────────────────────────────────────────────────────────────

@@ -583,9 +583,32 @@ server.on('upgrade', (req, socket, head) => {
         const _ms = Number(process.hrtime.bigint() - _at0) / 1e6;
         glog(_code, `> ${_who}: ${action}${_d ? ' ' + _d : ''} · ${_ms.toFixed(1)}ms${_bsum()}${_room ? ' → ' + _room.phase : ''}`);
       }
+      // v1.0.211: one live socket per player — a join / rejoin closes that player's older sockets (they were still
+      // getting every broadcast; playtest 2026-12-03 saw Zero on 2 sockets until one dropped). Same for the host board.
+      if ((action === 'join' || action === 'rejoin' || action === 'board_connect') && conn.roomCode) _dedupeSockets(socket, conn);
     }
   });
 
+  function _dedupeSockets(sock, conn) {
+    const code = conn.roomCode;
+    if (conn.isBoard) {   // v1.0.211: the newest host board wins — older board sockets for this room are closed
+      if (conn.isSpectator) return;
+      for (const [s2, c] of clients) {
+        if (s2 !== sock && c.roomCode === code && c.isBoard && !c.isSpectator) {
+          glog(code, `  · closing an older board connection`);
+          try { s2.destroy(); } catch (_) {}
+        }
+      }
+      return;
+    }
+    if (conn.isSpectator || conn.playerIdx === null || conn.playerIdx === undefined) return;
+    for (const [s2, c] of clients) {
+      if (s2 !== sock && c.roomCode === code && !c.isBoard && !c.isSpectator && c.playerIdx === conn.playerIdx) {
+        glog(code, `  · closing an older socket for ${((rooms.get(code) || {}).players || [])[conn.playerIdx]?.name || 'player'}`);
+        try { s2.destroy(); } catch (_) {}
+      }
+    }
+  }
   function handleDisconnect() {
     const conn = clients.get(socket);
     clients.delete(socket);
@@ -607,6 +630,14 @@ server.on('upgrade', (req, socket, head) => {
       }
     }
 
+    // v1.0.214: only a socket that really belongs to that seat (same session key) can mark it disconnected — and a bot never is
+    if (!conn.isBoard && !conn.isSpectator && conn.playerIdx !== null && conn.playerIdx !== undefined) {
+      const seat = G.players[conn.playerIdx];
+      if (!seat || seat.isBot || !conn.sessionKey || seat.sessionKey !== conn.sessionKey) {
+        glog(conn.roomCode, `  · (stale socket closed — not ${seat ? seat.name : 'a player'}'s, ignored)`);
+        return;
+      }
+    }
     if (G.phase === 'lobby' && conn.playerIdx !== null && conn.playerIdx !== undefined) {
       // In lobby: mark disconnected (same as in-game) so rejoin with sessionKey works.
       // Previously we deleted the slot immediately — but that meant rejoin failed and

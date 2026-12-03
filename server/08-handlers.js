@@ -346,7 +346,7 @@ const handlers = {
   set_battle_rules(ws, conn, data) {
     if (!G || G.phase !== 'lobby') return sendError(ws, 'Not in lobby');
     if (!conn.isBoard || conn.isSpectator) return sendError(ws, 'Only the host can change battle rules');
-    G.battleRules = (data && data.rules === 'v1') ? 'v1' : 'v3';
+    G.battleRules = 'v3';   // v1.0.211: v1 retired — always v3
     G.battleDice = true;   // both rule sets use the battle dice
     for (const p of G.players) for (const m of (p.hand || [])) ruleStats(m, G.battleRules);
     log(`⚙ Battle rules: ${G.battleRules}`);
@@ -400,11 +400,31 @@ const handlers = {
     if (data && data.roundLimit && [10,20,30].includes(Number(data.roundLimit))) {
       G.roundLimit = Number(data.roundLimit);
     }
-    if (G.battleRules !== 'v1') G.battleRules = 'v3';   // v1.0.178
-    if (G.battleRules === 'v3') G.battleDice = true;
+    G.battleRules = 'v3'; G.battleDice = true;   // v1.0.211: v3 locked in (old saved rooms included)
     for (const p of G.players) for (const m of (p.hand || [])) ruleStats(m, G.battleRules);
     log(`🎮 Game started! ${G.roundLimit} rounds per player · battle rules ${G.battleRules}`);
     startSetupPhase();
+  },
+
+  // v1.0.206: Play Solo "Cancel" — a player gives up their own lobby seat (seats renumbered like remove_bot)
+  leave_lobby(ws, conn, data) {
+    if (!G || G.phase !== 'lobby') return;
+    // v1.0.214: find the seat by session key, never by a possibly stale seat number
+    const p = conn.sessionKey ? G.players.find(x => x.sessionKey === conn.sessionKey) : null;
+    if (!p || p.isBot) return;
+    const idx = G.players.indexOf(p);
+    G.players.splice(idx, 1);
+    G.players.forEach((pl, i) => { pl.idx = i; pl.color = PLAYER_COLORS[i]; });
+    conn.playerIdx = null; conn.sessionKey = null;
+    for (const [, c] of clients) {
+      if (c.roomCode === G.roomCode && c.sessionKey) {
+        const pl = G.players.find(x => x.sessionKey === c.sessionKey);
+        c.playerIdx = pl ? pl.idx : null;
+      }
+    }
+    if (G.players.length <= 4 && G.roundLimit === 10) G.roundLimit = 20;
+    log(`👋 ${p.name} left the lobby`);
+    broadcast();
   },
 
   // v1.0.96: player voluntarily leaves mid-game (permanent)
@@ -535,6 +555,11 @@ const handlers = {
     const code = G.roomCode;
     log(`🔄 Game ended by host — returning to lobby`);
     G = resetRoom(code);   // v1.0.130: cancels old timers, keeps the host key
+    // v1.0.214: forget every phone's seat, like new_game — the reset re-adds bots in seats 0..n, so an old phone
+    // socket kept pointing at a bot's seat (playtest 2026-12-03: its close paused the game as "Crowe disconnected")
+    for (const [, c] of clients) {
+      if (c.roomCode === code && !c.isBoard) { c.playerIdx = null; c.sessionKey = null; }
+    }
     broadcast();
   },
 

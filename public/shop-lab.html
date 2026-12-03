@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shop Lab v1.8 — Summoner's Gambit</title>
+<!-- shop-lab.html v1.8 (2026-12-03): "Hand strip" mock — A: held hand (overlapping row, gentle arc, all cards fit) and B: mini fan; waiting vs setup-picker context; HAND_STRIP sliders.
+     v1.7 (2026-12-02): "Treasure Chest" mock — reward large on the chest tile backdrop; Potion / Charm pick a summon from a fan; Warp / Discard; Free Summon (and hand full).
+     v1.6 (2026-12-02): Own tile redesign — the four action buttons stay on every view (tap one again, or another, to cancel; no Back); Element shows the element wheel round the stationed card, tap one to preview the tile (backdrop + home / weak hint) then confirm.
+     v1.5 (2026-12-02): "Own tile · redesign" mock — stationed summon on the tile backdrop, four action buttons (Heal / Swap / Sacrifice / Element), one choice open at a time.
+     v1.4 (2026-12-02): Claim uses the tile art as a backdrop behind the fan, with a gold (home) / red (weak ground) hint that follows the front card. Tuning: CLAIM_BG.
+     v1.3 (2026-12-02): the fan wraps round — the chosen card is always centred, the rest spread evenly either side.
+     v1.2 (2026-12-02): adds the compact "hand fan" for Claim, Own tile, Temple and Battle (Screen menu in ⚙).
+     v1.1 (2026-12-01): Shop fan — pills centred, fan raised, user's tuning as defaults. v1.0: first version.
+     Two tunings: SHOP_FAN (Shop) and HAND_FAN (the four compact screens). Front card animated, the rest stills.
+     "Copy settings" gives JSON with both, to paste back to Claude to pin into the game. -->
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;600;700&display=swap');
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#05060c}
+body{font-family:Inter,system-ui,sans-serif;color:#e8e6f5;display:flex;justify-content:center;overflow:hidden}
+#phone{position:relative;width:100%;max-width:var(--pw,100vw);height:100%;max-height:var(--ph,100vh);margin:auto;background:#0c0d1a;display:flex;flex-direction:column;overflow:hidden}
+body.framed #phone{border-radius:22px;box-shadow:0 0 0 2px #2a2852,0 20px 60px rgba(0,0,0,.6)}
+.hdr{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.07);flex-shrink:0}
+.hdr .tri{color:#4ade80;font-size:16px}.hdr .nm{font-weight:600;font-size:15px;line-height:1.1}.hdr .sub{font-size:11px;color:#8e8ba8}
+.pill{border:1px solid #6b62b8;border-radius:999px;padding:3px 10px;font-family:Cinzel,serif;font-size:10px;letter-spacing:.1em;color:#c9c3ff;background:#1b1940}
+.mana{margin-left:auto;text-align:center;line-height:1}.mana b{font-size:22px}.mana small{display:block;font-family:Cinzel;font-size:8px;letter-spacing:.2em;color:#8e8ba8}
+.iconbtn{width:30px;height:30px;border-radius:50%;border:1px solid #3f424d;display:grid;place-items:center;font-size:14px;background:rgba(21,22,39,.9);color:#e8e6f5;cursor:pointer}
+#body{flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.title{display:flex;align-items:baseline;gap:8px;padding:16px 16px 10px}
+.title h2{font-family:Cinzel,serif;font-size:18px;letter-spacing:.12em;color:#f0d38f}.title span{font-size:12px;color:#8e8ba8}
+.tabs{display:flex;margin:0 16px;background:#15162b;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:4px}
+.tab{flex:1;text-align:center;padding:9px 0;border-radius:9px;font-family:Cinzel,serif;font-size:13px;letter-spacing:.1em;color:#8e8ba8;cursor:pointer;border:none;background:none}
+.tab.on{background:#2a2852;color:#fff;box-shadow:0 0 0 1px #6b62b8 inset}
+.tab .n{font-family:Inter;font-size:11px;color:#8e8ba8;margin-left:4px}
+.state{margin:10px 16px 0;min-height:22px;text-align:center}
+.chip{display:inline-block;background:rgba(201,160,90,.16);border:1px solid rgba(201,160,90,.5);color:#f0d38f;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:600}
+/* panels used by the compact screens */
+.box{margin:12px 16px 0;padding:12px 14px;border-radius:12px;border:1px solid #3f424d;background:#14152a;display:flex;gap:12px;align-items:center}
+.box .ic{font-size:22px}.box b{display:block;font-size:15px}.box small{font-size:12px;color:#8e8ba8}
+.box.enemy{border-color:rgba(224,85,85,.45);background:rgba(224,85,85,.08)}
+.row{margin:8px 16px 0;padding:10px 14px;border-radius:12px;border:1px solid #3f424d;background:#14152a;display:flex;align-items:center;gap:12px}
+.row b{font-size:14px;display:block}.row small{font-size:11px;color:#8e8ba8}.row .v{margin-left:auto;font-weight:700;color:#f0d38f}.row .v.red{color:#f0a0a0}
+.lbl{font-family:Cinzel,serif;font-size:10px;letter-spacing:.2em;color:#8e8ba8;margin:12px 16px 0;text-transform:uppercase}
+.els{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 16px 10px}
+.els span{border:1px solid #3f424d;border-radius:9px;padding:8px 0;text-align:center;font-family:Cinzel;font-size:11px;color:#b2b6ca}
+.els span.on{background:#2a2852;border-color:#6b62b8;color:#fff}
+.vs{display:flex;align-items:center;justify-content:center;gap:18px;margin:12px 16px 0}
+.vs .slot{width:96px;aspect-ratio:184/268;border-radius:10px;overflow:hidden;border:2px solid var(--c,#3f424d);position:relative;background:#000}
+.vs .slot img{width:100%;height:100%;object-fit:cover}
+.vs .slot.empty{border:2px dashed #3f424d;background:none;display:grid;place-items:center;font-size:11px;color:#8e8ba8;text-align:center;padding:6px}
+.vs .slot .cap{position:absolute;left:0;right:0;bottom:0;padding:14px 5px 4px;font-family:Cinzel;font-size:9px;background:linear-gradient(transparent,rgba(0,0,0,.9))}
+.vs .x{width:34px;height:34px;border-radius:50%;border:1px solid #3f424d;display:grid;place-items:center;font-family:Cinzel;font-size:11px;color:#8e8ba8}
+.vs .who{font-size:9px;letter-spacing:.18em;color:#8e8ba8;text-align:center;margin-bottom:4px;font-family:Cinzel}
+/* the fan */
+#stage{flex:1;position:relative;touch-action:pan-y;user-select:none;min-height:150px}
+#tbg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:18px;overflow:hidden;z-index:0;pointer-events:none;
+  border:2px solid var(--tc);box-shadow:0 0 0 0 transparent;transition:border-color .35s,box-shadow .35s}
+#tbg .art{position:absolute;inset:calc(var(--blur)*-2px);background:center/cover no-repeat;filter:brightness(var(--br)) blur(calc(var(--blur)*1px)) saturate(var(--sat))}
+#tbg .fade{position:absolute;inset:0;box-shadow:inset 0 0 calc(var(--fade)*160px) calc(var(--fade)*60px) #0c0d1a}
+#tbg .tl{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-family:Cinzel,serif;font-size:12px;letter-spacing:.25em;color:var(--tc);text-shadow:0 1px 4px #000}
+#tbg .hint{position:absolute;left:0;right:0;top:8px;text-align:center;font-family:Cinzel,serif;font-size:10px;letter-spacing:.2em;opacity:0;transition:opacity .35s;text-shadow:0 1px 4px #000}
+#tbg.home{border-color:#f0c75e;box-shadow:0 0 calc(var(--glow)*28px) calc(var(--glow)*4px) rgba(240,199,94,.55)}
+#tbg.weak{border-color:#e0524d;box-shadow:0 0 calc(var(--glow)*28px) calc(var(--glow)*4px) rgba(224,82,77,.55)}
+#tbg.home .hint{opacity:1;color:#f0c75e}#tbg.weak .hint{opacity:1;color:#ff8f8a}
+#tbg.nohint{border-color:var(--tc)!important;box-shadow:none!important}#tbg.nohint .hint{opacity:0!important}
+.card{position:absolute;left:50%;top:50%;width:var(--cw);aspect-ratio:184/268;border-radius:12px;overflow:hidden;border:2px solid var(--c);
+  box-shadow:0 10px 24px rgba(0,0,0,.55);background:#000;cursor:pointer;transform-origin:50% var(--pivot);will-change:transform,filter}
+.card img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.card .el{position:absolute;left:6px;top:6px;background:var(--c);color:#111;font-family:Cinzel;font-weight:700;font-size:calc(var(--cw)*.05);padding:2px 7px;border-radius:999px}
+.card .ov{position:absolute;left:0;right:0;bottom:0;padding:30% 8px 6px;background:linear-gradient(transparent,rgba(0,0,0,.92) 45%)}
+.card .n2{font-family:Cinzel;font-size:calc(var(--cw)*.076)}
+.card .hp{height:3px;background:#333;border-radius:2px;margin:3px 0 4px}.card .hp i{display:block;height:100%;width:100%;background:var(--c)}
+.card .st{display:flex;justify-content:space-between;font-size:calc(var(--cw)*.05);color:#aaa;text-align:center}.card .st b{display:block;font-size:calc(var(--cw)*.082);color:#fff}
+.card.home{box-shadow:0 0 0 2px #e0c07a,0 0 18px rgba(224,192,122,.55),0 10px 24px rgba(0,0,0,.55)}
+.card.weak{box-shadow:0 0 0 2px #e05555,0 0 14px rgba(224,85,85,.45),0 10px 24px rgba(0,0,0,.55)}
+.badge{position:absolute;right:6px;top:5px;font-weight:700;font-size:calc(var(--cw)*.07);padding:2px 8px;border-radius:999px}
+.price{background:rgba(10,10,25,.85);border:1px solid #c9a05a;color:#f0d38f}
+.price s{color:#8e8ba8;font-weight:400;margin-right:3px}
+.short{background:#3a1418;border:1px solid #c0504d;color:#ff9a96}
+.refund{background:rgba(10,40,20,.9);border:1px solid #4ade80;color:#86efac}
+.card.poor img{filter:grayscale(.85) brightness(.6)}
+.acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:4px 16px 8px;flex-shrink:0}
+.ab{border:1px solid #3f424d;background:#14152a;border-radius:12px;padding:8px 2px 7px;text-align:center;cursor:pointer;color:#e8e6f5}
+.ab i{display:block;font-style:normal;font-size:18px;line-height:1.2}.ab b{display:block;font-family:Cinzel;font-size:11px;letter-spacing:.06em;margin-top:2px}
+.ab small{display:block;font-size:10px;color:#8e8ba8;margin-top:1px}.ab small.g{color:#f0c75e}.ab small.r{color:#ff8f8a}
+.ab.off{opacity:.4;cursor:default}.ab.on{background:#2a2852;border-color:#6b62b8}
+.ab.arm{background:rgba(142,47,47,.35);border-color:#c0504d}
+.wb{position:absolute;z-index:30;border-radius:50%;border:2px solid var(--c);background:rgba(12,13,26,.82);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;color:var(--c);font-family:Cinzel,serif;font-size:11px;font-weight:700;box-shadow:0 0 10px rgba(0,0,0,.6);transition:transform .2s,box-shadow .2s,background .2s}
+.wb em{font-family:Inter;font-style:normal;font-size:8px;color:#8e8ba8;font-weight:400;letter-spacing:.05em}
+.wb.cur{border-style:dashed;opacity:.75}
+.wb.on{background:var(--c);color:#0c0d1a;transform:scale(1.12);box-shadow:0 0 18px var(--c)}
+#tbg.ring .hint,#tbg.ring .tl{display:none}
+#ringsvg{position:absolute;left:0;top:0;z-index:2;pointer-events:none}
+.sub{margin:0 16px 8px;flex-shrink:0;display:flex;align-items:center;gap:8px}
+.sub .back{border:1px solid #3f424d;background:none;color:#b2b6ca;border-radius:999px;padding:5px 12px;font-size:12px;cursor:pointer}
+.sub .t{font-family:Cinzel;font-size:11px;letter-spacing:.15em;color:#8e8ba8}
+.els span.cur{border-style:dashed;color:#8e8ba8}.els span.cur::after{content:' · now';font-family:Inter;font-size:9px}
+.els span{cursor:pointer}
+.btn.gold{background:#c9a05a;border-color:#c9a05a;color:#1a1408;font-weight:700}
+.toast{position:absolute;left:50%;top:70px;transform:translateX(-50%);background:#1b1940;border:1px solid #6b62b8;border-radius:999px;padding:6px 14px;font-size:12px;z-index:50;white-space:nowrap}
+.rw{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;display:flex;flex-direction:column;align-items:center}
+.rw .item{width:var(--rw);aspect-ratio:184/268;border-radius:14px;border:2px solid #e0c07a;background:radial-gradient(circle at 50% 38%,#3a2f1a,#120f0a 70%);box-shadow:0 0 0 2px rgba(224,192,122,.35),0 0 40px rgba(240,199,94,.45);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center}
+.rw .item i{font-style:normal;font-size:calc(var(--rw)*.38);line-height:1;filter:drop-shadow(0 0 14px rgba(240,199,94,.6))}
+.rw .item i.ico{display:block;width:calc(var(--rw)*.42);height:calc(var(--rw)*.42);background:linear-gradient(180deg,#ffe9a8,#c9a05a);-webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat;filter:drop-shadow(0 0 12px rgba(240,199,94,.7))}
+.rw .item b{font-family:Cinzel,serif;font-size:calc(var(--rw)*.1);color:#f0d38f;letter-spacing:.06em}
+.rw .item small{font-size:calc(var(--rw)*.075);color:#cfc6a8;padding:0 10px}
+.rw .mon{width:var(--rw);aspect-ratio:184/268;border-radius:12px;overflow:hidden;border:2px solid var(--c);position:relative;box-shadow:0 0 0 2px rgba(224,192,122,.4),0 0 40px rgba(240,199,94,.5)}
+.rw .mon img{width:100%;height:100%;object-fit:cover}
+.rw .mon .el{position:absolute;left:6px;top:6px}
+.rw .card.solo{position:relative;left:auto;top:auto;transform:none!important;width:var(--rw);--cw:var(--rw);box-shadow:0 0 0 2px rgba(224,192,122,.45),0 0 40px rgba(240,199,94,.5)}
+.rw .lost{filter:grayscale(1) brightness(.5)}
+.rw .stamp{position:absolute;top:42%;left:50%;transform:translate(-50%,-50%) rotate(-12deg);border:3px solid #e0524d;color:#ff8f8a;font-family:Cinzel;font-weight:700;font-size:20px;letter-spacing:.15em;padding:4px 14px;border-radius:6px;background:rgba(12,13,26,.7);white-space:nowrap}
+.rays{position:absolute;left:50%;top:50%;width:150%;aspect-ratio:1;transform:translate(-50%,-50%);z-index:1;pointer-events:none;background:repeating-conic-gradient(rgba(240,199,94,.10) 0 8deg,transparent 8deg 20deg);-webkit-mask:radial-gradient(circle,#000 10%,transparent 60%);mask:radial-gradient(circle,#000 10%,transparent 60%);animation:spin 40s linear infinite}
+@keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
+.chip2{display:inline-flex;align-items:center;gap:6px;border:1px solid #e0c07a;background:rgba(224,192,122,.12);color:#f0d38f;border-radius:999px;padding:4px 12px;font-size:12px}
+.badge.hurt{background:#5a1f1f;color:#ffb3b0}
+.hs-area{flex-shrink:0;padding:0 0 10px}
+.hs-lbl{font-family:Cinzel,serif;font-size:10px;letter-spacing:.2em;color:#8e8ba8;padding:6px 16px 2px}
+.hs-lbl b{color:#f0c75e}
+.hs-row{position:relative;margin:0 16px}
+.hc{position:absolute;bottom:6px;width:var(--hw);aspect-ratio:184/268;border-radius:10px;overflow:hidden;border:2px solid var(--c);background:#0c0d1a;
+  box-shadow:0 6px 14px rgba(0,0,0,.55);transform-origin:50% 120%;transition:transform .3s cubic-bezier(.2,.8,.3,1),box-shadow .3s,filter .3s;cursor:pointer}
+.hc img{width:100%;height:100%;object-fit:cover;display:block}
+.hc .band{position:absolute;left:0;right:0;bottom:0;height:9%;background:var(--c)}
+.hc .eln{position:absolute;left:0;right:0;bottom:2px;text-align:center;font-family:Cinzel,serif;font-size:calc(var(--hw)*.1);font-weight:700;color:#0c0d1a;letter-spacing:.06em}
+.hc.home{box-shadow:0 0 0 2px #f0c75e,0 0 16px rgba(240,199,94,.7),0 6px 14px rgba(0,0,0,.55)}
+.hc.weak{box-shadow:0 0 0 2px #e0524d,0 0 14px rgba(224,82,77,.6),0 6px 14px rgba(0,0,0,.55)}
+.hc.sel{z-index:30!important}
+.hs-foot{display:flex;align-items:center;gap:10px;padding:4px 16px 12px;flex-shrink:0}
+.hs-foot span{flex:1;font-size:12px;color:#8e8ba8}.hs-foot span b{color:#e8e6f5}
+.hs-foot .btn{flex:0 0 auto;width:auto;padding:0 22px}
+.fake-ring{flex:1;display:grid;place-items:center;min-height:0}
+.fake-ring div{width:min(78%,300px);aspect-ratio:1;border-radius:50%;border:14px solid #1d1f33;display:grid;place-items:center;color:#4a4d66;font-size:12px;text-align:center}
+.count{text-align:center;font-size:12px;color:#8e8ba8;padding:0 0 4px;flex-shrink:0}
+.count b{color:#e8e6f5;font-weight:600}
+.foot{padding:10px 16px 16px;border-top:1px solid rgba(255,255,255,.07);flex-shrink:0}
+.btn{width:100%;padding:14px;border-radius:12px;font-family:Cinzel;font-size:14px;letter-spacing:.12em;cursor:pointer;background:transparent;border:1px solid #3f424d;color:#b2b6ca}
+.btn.danger{background:rgba(224,85,85,.12);border-color:rgba(224,85,85,.45);color:#f0a0a0}
+/* detail placeholder */
+#detail{position:absolute;inset:0;background:rgba(5,6,14,.94);display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:50;padding:20px;text-align:center}
+#detail.on{display:flex}
+#detail img{width:60%;max-width:240px;border-radius:12px}
+#detail .act{padding:14px 24px;border-radius:12px;border:1px solid #e0c07a;font-family:Cinzel;font-size:15px;letter-spacing:.1em;color:#1d150a;background:#c9a05a;cursor:pointer}
+#detail .act.red{background:#8e2f2f;border-color:#e05555;color:#fff}
+#detail .act.off{background:#4a4234;border-color:#5a5040;color:#8e8676}
+#detail .note{font-size:12px;color:#8e8ba8}
+/* tuning panel */
+#panel{position:fixed;right:10px;top:10px;width:300px;max-height:calc(100% - 20px);overflow:auto;background:#14152a;border:1px solid #3a3860;border-radius:12px;padding:12px;z-index:100;font-size:12px;display:none}
+#panel.on{display:block}
+#panel h3{font-family:Cinzel;font-size:13px;color:#f0d38f;margin-bottom:8px}
+#panel h4{font-size:11px;color:#8e8ba8;margin:10px 0 0;letter-spacing:.1em;text-transform:uppercase}
+#panel label{display:block;margin:8px 0 2px;color:#cfcbe6}
+#panel label span{float:right;color:#f0d38f}
+#panel input[type=range]{width:100%}
+#panel select,#panel button{width:100%;margin-top:6px;padding:7px;border-radius:8px;border:1px solid #3a3860;background:#1b1940;color:#e8e6f5;font:inherit;cursor:pointer}
+#panel .row2{display:flex;gap:6px}#panel .row2>*{flex:1}
+#panel pre{white-space:pre-wrap;background:#0c0d1a;border-radius:8px;padding:6px;margin-top:6px;font-size:10px;display:none}
+</style></head><body>
+<div id="phone">
+  <div class="hdr"><span class="tri">△</span><div><div class="nm">Zero</div><div class="sub" id="sub">Turn 3 · Tile 0</div></div><span class="pill">YOUR TURN</span>
+    <div class="mana"><b id="mana">18</b><small>MANA</small></div><button class="iconbtn" id="gear" title="Tune">⚙</button></div>
+  <div id="body"></div>
+  <div id="detail"><img id="dimg"><div id="dname" style="font-family:Cinzel;font-size:18px"></div>
+    <button class="act" id="dact"></button><div class="note">In the game this opens the full detail sheet.<br>Tap anywhere to close.</div></div>
+</div>
+
+<div id="panel">
+  <h3>Shop Lab v1.8</h3>
+  <label>Screen</label>
+  <select id="screen"><option value="shop">Shop (large fan)</option><option value="claim">Claim · empty tile</option><option value="own">Own tile · swap (current)</option><option value="own2">Own tile · redesign</option><option value="chest">Treasure Chest</option><option value="hand">Hand strip</option><option value="temple">Temple</option><option value="battle">Battle · choose attacker</option></select>
+  <label>Phone size</label>
+  <select id="size"><option value="full">Fill window</option><option value="360x740">360 × 740 (small Android)</option><option value="390x844">390 × 844 (iPhone)</option><option value="412x880" selected>412 × 880 (Note)</option></select>
+  <label>Cards in hand (compact screens)</label>
+  <select id="hn"><option>2</option><option>3</option><option>4</option><option selected>5</option></select>
+  <div id="shopOnly"><label>Shop state</label>
+  <select id="mode"><option value="normal">Normal</option><option value="bargain">Bargain (half price)</option><option value="levy">Levied (+50%)</option><option value="full">Hand full</option></select></div>
+  <div id="handOnly"><h4>Hand strip · HAND_STRIP</h4>
+  <label>Style</label><select id="hsMode"><option value="A">A · held hand (overlapping row)</option><option value="B">B · mini fan</option></select>
+  <label>Context</label><select id="hsCtx"><option value="wait">Waiting / roll / landing (just your hand)</option><option value="setup">Setup picker (Light tile: home / weak glows)</option></select>
+  <label>Cards in hand <span id="v_hsN"></span></label><input type="range" id="hsN" min="1" max="5" step="1">
+  <label>Card width (px) <span id="v_hsW"></span></label><input type="range" id="hsW" min="56" max="110" step="1">
+  <label>Max gap between cards (px) <span id="v_hsGap"></span></label><input type="range" id="hsGap" min="-40" max="16" step="1">
+  <label>Arc (degrees at the ends) <span id="v_hsArc"></span></label><input type="range" id="hsArc" min="0" max="14" step="0.5">
+  <label>Arc drop (px at the ends) <span id="v_hsDrop"></span></label><input type="range" id="hsDrop" min="0" max="24" step="1">
+  <label>Selected lift (px) <span id="v_hsLift"></span></label><input type="range" id="hsLift" min="0" max="30" step="1">
+  <label>Mini fan height (B, px) <span id="v_hsFanH"></span></label><input type="range" id="hsFanH" min="120" max="260" step="2">
+  <button id="resetHs" style="margin-top:6px">Reset hand strip</button></div>
+  <div id="chestOnly"><label>Chest reward</label><select id="reward"><option value="free">Free Summon</option><option value="freefull">Free Summon · hand full</option><option value="potion">Potion (Minor)</option><option value="potionfull">Potion · everyone at full HP</option><option value="charm">Battle Charm</option><option value="warp">Warp</option></select></div>
+  <div id="own2Only"><label><input type="checkbox" id="hurt"> Stationed summon is damaged (Heal available)</label></div>
+  <div id="claimOnly"><h4>Tile backdrop · CLAIM_BG</h4>
+  <label>Tile element</label><select id="tileEl"><option>Nature</option><option>Beast</option><option>Light</option><option>Dark</option><option>Arcane</option><option>Undead</option></select>
+  <label><input type="checkbox" id="hint" checked> Home / weak hint (follows front card)</label>
+  <label>Width (share of stage) <span id="v_bw"></span></label><input type="range" id="bw" min="0.4" max="1" step="0.01">
+  <label>Height (share of stage) <span id="v_bh"></span></label><input type="range" id="bh" min="0.4" max="1" step="0.01">
+  <label>Move up / down (px) <span id="v_by"></span></label><input type="range" id="by" min="-80" max="80" step="1">
+  <label>Brightness <span id="v_br"></span></label><input type="range" id="br" min="0.1" max="1" step="0.05">
+  <label>Saturation <span id="v_sat"></span></label><input type="range" id="sat" min="0" max="1.5" step="0.05">
+  <label>Blur (px) <span id="v_blur"></span></label><input type="range" id="blur" min="0" max="10" step="0.5">
+  <label>Edge fade <span id="v_fade"></span></label><input type="range" id="fade" min="0" max="1" step="0.05">
+  <label>Hint glow strength <span id="v_glow"></span></label><input type="range" id="glow" min="0" max="1.5" step="0.05">
+  <button id="resetBg" style="margin-top:6px">Reset backdrop</button></div>
+  <h4 id="tuneName">Tuning</h4>
+  <label>Card width (max) <span id="v_cw"></span></label><input type="range" id="cw" min="70" max="240" step="2">
+  <label>Card width (share of stage) <span id="v_cwPct"></span></label><input type="range" id="cwPct" min="0.15" max="0.7" step="0.01">
+  <label>Arc angle per card (°) <span id="v_angle"></span></label><input type="range" id="angle" min="0" max="25" step="0.5">
+  <label>Pivot depth (arc tightness) <span id="v_pivot"></span></label><input type="range" id="pivot" min="100" max="400" step="5">
+  <label>Side card drop (px) <span id="v_drop"></span></label><input type="range" id="drop" min="0" max="40" step="1">
+  <label>Side card scale <span id="v_side"></span></label><input type="range" id="side" min="0.6" max="1" step="0.01">
+  <label>Side card brightness <span id="v_dim"></span></label><input type="range" id="dim" min="0.2" max="1" step="0.05">
+  <label>Front card lift (px) <span id="v_lift"></span></label><input type="range" id="lift" min="0" max="40" step="1">
+  <label>Fan height (raise, share of stage) <span id="v_rise"></span></label><input type="range" id="rise" min="-0.1" max="0.25" step="0.01">
+  <label>Turn speed (ms) <span id="v_ms"></span></label><input type="range" id="ms" min="100" max="700" step="10">
+  <label><input type="checkbox" id="reduced"> Reduced effects (fade, no arc motion)</label>
+  <div class="row2"><button id="reset">Reset this fan</button><button id="copy">Copy settings</button></div>
+  <pre id="out"></pre>
+</div>
+
+<script>
+const C={Chest:'#c9a05a',Dark:'#8b6fc9',Nature:'#3fb36a',Undead:'#5aa597',Light:'#e5c069',Arcane:'#7b8cf0',Beast:'#c98a4b'};
+const OFFERS=[
+  {id:'dusk_blade',el:'Dark',name:'Dusk Blade',st:[7,4,6,2],cost:8},
+  {id:'briar_sprite',el:'Nature',name:'Briar Sprite',st:[7,3,6,2],cost:8},
+  {id:'solar_knight',el:'Light',name:'Solar Knight',st:[8,2,6,2],cost:8},
+  {id:'hex_stalker',el:'Undead',label:'UND/BST',name:'Hex Stalker',st:[8,6,10,3],cost:25},
+  {id:'spell_wraith',el:'Arcane',name:'Spell Wraith',st:[7,3,6,2],cost:8},
+];
+const SELL=[{id:'thornling',el:'Nature',name:'Thornling',st:[8,2,6,2],refund:8},{id:'dawn_striker',el:'Light',name:'Dawn Striker',st:[7,3,6,2],refund:8}];
+// a full hand for the compact screens (tile in the samples is Nature: Thornling / Briar Sprite get Home Boost, Dawn Striker is weak ground)
+const HAND=[
+  {id:'thornling',el:'Nature',name:'Thornling',st:[8,2,6,2],fee:6,g:'home'},
+  {id:'dawn_striker',el:'Light',name:'Dawn Striker',st:[7,3,6,2],fee:6,g:'weak'},
+  {id:'dusk_blade',el:'Dark',name:'Dusk Blade',st:[7,4,6,2],fee:6},
+  {id:'briar_sprite',el:'Nature',name:'Briar Sprite',st:[7,3,6,2],fee:6,g:'home'},
+  {id:'spell_wraith',el:'Arcane',name:'Spell Wraith',st:[7,3,6,2],fee:6},
+];
+const MANA=18;
+const DEF={
+  shop:{cw:164,cwPct:0.44,angle:11.5,pivot:235,drop:6,side:0.9,dim:0.6,lift:0,ms:550,rise:0.25},
+  hand:{cw:128,cwPct:0.32,angle:9.5,pivot:265,drop:0,side:0.9,dim:0.6,lift:0,ms:450,rise:0.17},
+};
+let ALL; try{const s=JSON.parse(localStorage.getItem('sg_shoplab2')||'null'); const old=JSON.parse(localStorage.getItem('sg_shoplab')||'null');
+  ALL={shop:Object.assign({},DEF.shop,(s&&s.shop)||old||{}),hand:Object.assign({},DEF.hand,(s&&s.hand)||{})};}catch(_){ALL={shop:{...DEF.shop},hand:{...DEF.hand}}}
+const BIG=1.3;
+const BGDEF={bw:0.94,bh:0.9,by:0,br:0.45,sat:0.9,blur:1.5,fade:0.35,glow:0.8};
+let BG; try{BG=Object.assign({},BGDEF,JSON.parse(localStorage.getItem('sg_shoplab_bg')||'{}'))}catch(_){BG={...BGDEF}}
+const saveBg=()=>{try{localStorage.setItem('sg_shoplab_bg',JSON.stringify(BG))}catch(_){}};
+const BEATS={Light:'Undead',Dark:'Beast',Arcane:'Dark',Undead:'Arcane',Beast:'Nature',Nature:'Light'};
+let tileEl='Nature';
+let ownMode='', elPick='', sacArm=false;
+let reward='free', chestStep=0;
+const HSDEF={mode:'A',ctx:'wait',n:5,w:78,gap:-10,arc:4,drop:6,lift:14,fanH:190};
+let HS; try{HS=Object.assign({},HSDEF,JSON.parse(localStorage.getItem('sg_shoplab_hs')||'{}'))}catch(_){HS={...HSDEF}}
+const saveHs=()=>{try{localStorage.setItem('sg_shoplab_hs',JSON.stringify(HS))}catch(_){}};
+let hsSel=-1;   // 0 = reveal, 1 = pick a summon
+const FREE={id:'feral_striker',el:'Beast',name:'Feral Striker',st:[7,3,8,2]};
+const CHEST_TARGETS=[{id:'moss_golem',el:'Nature',name:'Moss Golem',st:[11,12,8,3],hurt:46,where:'Tile 4'},{id:'thornling',el:'Nature',name:'Thornling',st:[8,2,6,2],hurt:22,where:'hand'},{id:'dusk_blade',el:'Dark',name:'Dusk Blade',st:[7,4,6,2],hurt:0,where:'hand'},{id:'spell_wraith',el:'Arcane',name:'Spell Wraith',st:[7,3,6,2],hurt:30,where:'Tile 9'}];
+const STATIONED={id:'moss_golem',el:'Nature',name:'Moss Golem',st:[11,12,8,3],fee:8};
+function curEl(){ if(screen==='hand') return 'Light'; return (screen==='own2'&&ownMode==='el'&&elPick)||tileEl; }
+function ground(o){ if(!o||screen==='chest'||(screen==='hand'&&HS.ctx!=='setup')) return ''; const t=curEl(); if(o.el===t) return 'home'; if(BEATS[t]===o.el) return 'weak'; return ''; }
+let screen='shop', tab='buy', mode='normal', focus=2, handN=5;
+const $=id=>document.getElementById(id);
+const anim=id=>`/img/monsters/anim/monster-${id}.webp`, still=id=>`/img/monsters/card/monster-${id}.png`;
+const reduced=()=>$('reduced').checked||matchMedia('(prefers-reduced-motion: reduce)').matches;
+const S=()=>screen==='shop'?ALL.shop:ALL.hand;
+const save=()=>{try{localStorage.setItem('sg_shoplab2',JSON.stringify(ALL))}catch(_){}};
+
+function chestTargets(){ return reward==='potion'?CHEST_TARGETS.filter(o=>o.hurt>0):CHEST_TARGETS; }
+function items(){ if(screen==='hand') return HAND.slice(0,HS.n); if(screen==='chest') return chestStep?chestTargets():[]; if(screen==='own2') return ownMode==='swap'?HAND.slice(0,handN):[STATIONED]; if(screen==='shop') return tab==='buy'?OFFERS:SELL; if(screen==='temple') return HAND.slice(0,Math.min(3,handN)); return HAND.slice(0,handN); }
+function priceOf(o){ let p=o.cost; if(mode==='bargain')p=Math.floor(p/2); if(mode==='levy')p=Math.ceil(p*1.5); return p; }
+function badge(o){
+  if(screen==='shop'){ if(tab==='sell') return `<span class="badge refund">+${o.refund}✦</span>`;
+    const p=priceOf(o); if(p>MANA) return `<span class="badge short">short ${p-MANA}✦</span>`;
+    return `<span class="badge price">${p!==o.cost?`<s>${o.cost}</s>`:''}${p}✦</span>`; }
+  if(screen==='chest'&&!chestStep) return '';
+  if(screen==='chest') return reward==='potion'?`<span class="badge hurt">−${o.hurt} HP</span>`:`<span class="badge price">${o.where}</span>`;
+  if(screen==='claim'||screen==='own'||(screen==='own2'&&ownMode==='swap')) return `<span class="badge price">${o.fee}✦</span>`;
+  return '';
+}
+function cardHTML(o,i){
+  const poor=screen==='shop'&&tab==='buy'&&priceOf(o)>MANA;
+  const glow=(screen==='claim'||screen==='own2'||screen==='hand')?ground(o):(screen==='own'&&o.g?o.g:'');
+  return `<div class="card ${poor?'poor':''} ${glow}" data-i="${i}" style="--c:${C[o.el]}">
+    <img src="${still(o.id)}" alt=""><span class="el">${(o.label||o.el).toUpperCase()}</span>${badge(o)}
+    <div class="ov"><div class="n2">${o.name}</div><div class="hp"><i></i></div><div class="st">${o.st.map((v,k)=>`<span><b>${v}</b>${['ATK','DEF','DEPLOY','GEN'][k]}</span>`).join('')}</div></div></div>`;
+}
+// Screen chrome around the fan
+function build(){
+  const b=$('body'); $('shopOnly').style.display=screen==='shop'?'':'none'; $('claimOnly').style.display=(screen==='claim'||screen==='own2')?'':'none'; $('own2Only').style.display=screen==='own2'?'':'none'; $('chestOnly').style.display=screen==='chest'?'':'none'; $('handOnly').style.display=screen==='hand'?'':'none';
+  $('tuneName').textContent=screen==='shop'?'Tuning · SHOP_FAN (Shop)':'Tuning · HAND_FAN (Claim, Own tile, Temple, Battle)';
+  $('sub').textContent={shop:'Turn 3 · Tile 0',claim:'Turn 5 · Tile 10',own:'Turn 5 · Tile 4',own2:'Turn 5 · Tile 4',chest:'Turn 3 · Tile 7',hand:'Turn 6 · Tile 14',temple:'Turn 5 · Tile 21',battle:'Turn 5 · Tile 8'}[screen];
+  let top='', foot='';
+  if(screen==='shop'){
+    top=`<div class="title"><h2>SHOP</h2><span>one buy or sell</span></div>
+      <div class="tabs"><button class="tab ${tab==='buy'?'on':''}" data-t="buy">Buy<span class="n">${OFFERS.length}</span></button><button class="tab ${tab==='sell'?'on':''}" data-t="sell">Sell<span class="n">${SELL.length}</span></button></div>
+      <div class="state">${tab!=='buy'?'':mode==='bargain'?'<span class="chip">Bargain · half price this shop</span>':mode==='levy'?'<span class="chip" style="border-color:#c0504d;color:#ff9a96;background:rgba(192,80,77,.15)">Levied · +50% this shop</span>':mode==='full'?'<span class="chip">Hand full: sell first</span>':''}</div>`;
+    foot='<button class="btn">SKIP SHOP</button>';
+  } else if(screen==='claim'){
+    top=`<div class="box"><span class="ic">⚑</span><div><b>Empty Tile · Claim it?</b><small>Tile 10 · <span style="color:${C[tileEl]}">${tileEl}</span> · pick a summon to station</small></div></div>`;
+    foot='<button class="btn">SKIP</button>';
+  } else if(screen==='own'){
+    top=`<div class="box"><span class="ic">⛺</span><div><b>Your Tile</b><small>Tile 4 · <span style="color:${C.Nature}">Nature</span> · Moss Golem stationed (110/110)</small></div></div>
+      <div class="row"><span>♥</span><div><b>Heal Moss Golem</b><small>Already at full HP</small></div><span class="v">5✦</span></div>
+      <div class="row"><span>☠</span><div><b>Sacrifice Moss Golem</b><small>Destroy summon · tile goes neutral</small></div><span class="v red">+15✦</span></div>
+      <div class="lbl">Swap stationed summon</div>`;
+    foot='<div class="lbl" style="margin:0 0 0">Change tile element (18✦)</div><div class="els" style="margin:8px 0 10px"><span>Light</span><span>Dark</span><span>Arcane</span><span>Undead</span><span>Beast</span><span class="on">Nature</span></div><button class="btn">LEAVE</button>';
+  } else if(screen==='own2'){
+    const hurt=$('hurt').checked;
+    top=`<div class="title" style="justify-content:center;padding:14px 16px 8px"><h2>YOUR TILE</h2></div>`;
+    const acts=`<div class="acts">
+      <div class="ab ${hurt?'':'off'}" data-a="heal"><i>♥</i><b>Heal</b><small class="${hurt?'g':''}">${hurt?'+40 HP · 5✦':'Full HP'}</small></div>
+      <div class="ab ${ownMode==='swap'?'on':''}" data-a="swap"><i>⇄</i><b>Swap</b><small>deploy fee</small></div>
+      <div class="ab ${sacArm?'arm':''}" data-a="sac"><i>☠</i><b>${sacArm?'Sure?':'Sacrifice'}</b><small class="r">+15✦</small></div>
+      <div class="ab ${ownMode==='el'?'on':''}" data-a="el"><i>◈</i><b>Element</b><small>18✦</small></div></div>`;
+    foot = ownMode==='el'&&elPick ? `<button class="btn gold" data-do>Change to ${elPick} · 18✦</button>` : '<button class="btn">LEAVE</button>';
+    b.innerHTML=top+`<div id="stage"></div><div class="count" id="count"></div>`+acts+`<div class="foot">${foot}</div>`;
+    wireOwn2(b); mountStage(); return;
+  } else if(screen==='hand'){
+    const setup=HS.ctx==='setup';
+    const lbl=setup?'PICK A SUMMON FOR <b>TILE 1</b> · <span style="color:'+C.Light+'">LIGHT</span>':'YOUR HAND';
+    const ring=`<div class="fake-ring"><div>${setup?'(the setup ring)':'(the board ring)'}</div></div>`;
+    const foot=setup?`<div class="hs-foot"><span>Tap a summon to <b>claim</b></span><button class="btn">PASS</button></div>`:'';
+    if(HS.mode==='A'){
+      b.innerHTML=`<div class="wt-ln" style="text-align:center;padding:10px;font-size:13px;color:#8e8ba8"><b style="color:${setup?'#e8e6f5':'#e0524d'}">${setup?'Your turn':'Grimm'}</b> · ${setup?'place a summon':'rolling'}</div>`+ring+
+        `<div class="hs-area"><div class="hs-lbl">${lbl}</div><div class="hs-row" id="hsrow"></div></div>`+foot;
+      layoutHand();
+    } else {
+      b.innerHTML=`<div class="wt-ln" style="text-align:center;padding:10px;font-size:13px;color:#8e8ba8"><b style="color:${setup?'#e8e6f5':'#e0524d'}">${setup?'Your turn':'Grimm'}</b> · ${setup?'place a summon':'rolling'}</div>`+ring+
+        `<div class="hs-lbl">${lbl}</div><div id="stage" style="flex:0 0 ${HS.fanH}px;min-height:0"></div><div class="count" id="count" style="padding:8px 0 6px;position:relative;z-index:40"></div>`+foot;
+      mountStage();
+    }
+    return;
+  } else if(screen==='chest'){
+    top=`<div class="title" style="justify-content:center;padding:14px 16px 8px"><h2>TREASURE CHEST</h2></div>`;
+    const R0={free:['Free Summon','Feral Striker joins your hand'],freefull:['Free Summon','Hand full · the reward is lost'],potion:['Minor Potion','Heal one summon +30 HP'],potionfull:['Minor Potion','Everyone is at full HP · take +3✦ instead'],charm:['Battle Charm','+25% damage on one summon\'s next strike'],warp:['Warp','Jump to a random tile and resolve it, or stay put']}[reward];
+    let line, f;
+    if(chestStep){ line=reward==='potion'?'Choose a summon to heal':'Choose a summon for the charm';
+      f=`<button class="btn gold" data-cdo>${reward==='potion'?'Heal':'Charm'} ${items()[focus]?.name||''}</button>`; }
+    else { line=`<b>${R0[0]}</b> · ${R0[1]}`;
+      f = reward==='free'||reward==='freefull' ? `<button class="btn gold" data-cnext>CONTINUE</button>`
+        : reward==='potionfull' ? `<button class="btn gold" data-cnext>Take +3✦</button>`
+        : reward==='warp' ? `<div style="display:flex;gap:8px"><button class="btn" data-cnext style="flex:1">STAY PUT</button><button class="btn gold" data-cnext style="flex:1.4">WARP</button></div>`
+        : `<button class="btn gold" data-cpick>Choose a summon</button>`; }
+    b.innerHTML=top+`<div id="stage"></div><div class="count" id="count">${line}</div><div class="foot">${f}</div>`;
+    const go=()=>{ chestStep=0; toast('Chest done · turn continues'); build(); };
+    b.querySelectorAll('[data-cnext],[data-cdo]').forEach(x=>x.onclick=go);
+    const pk=b.querySelector('[data-cpick]'); if(pk) pk.onclick=()=>{ chestStep=1; focus=0; build(); };
+    mountStage();
+    if(!chestStep){ const st=$('stage');
+      const card = reward.startsWith('free')
+        ? `<div class="${reward==='freefull'?'lost':''}">${cardHTML(Object.assign({},FREE),0).replace('class="card','class="card solo')}</div>${reward==='freefull'?'<div class="stamp">HAND FULL</div>':''}`
+        : `<div class="item"><i class="ico" style="--ico:url('/img/icons/${{potion:'Potion',potionfull:'Potion',charm:'BattleCharm',warp:'Warp'}[reward]}.svg')"></i><b>${R0[0]}</b><small>${R0[1]}</small></div>`;
+      st.insertAdjacentHTML('beforeend',`<div class="rays"></div><div class="rw">${card}</div>`);
+      const W=st.clientWidth,H=st.clientHeight; st.style.setProperty('--rw',Math.min(W*0.5,(H-40)/1.46,210)+'px'); }
+    return;
+  } else if(screen==='temple'){
+    top=`<div class="box"><span class="ic">⛩</span><div><b>The Temple</b><small>Offer a summon · 15✦. The Ascendant of its element joins your hand.</small></div></div>
+      <div class="lbl">${Math.min(3,handN)} summons you can offer</div>`;
+    foot='<button class="btn">LEAVE TEMPLE</button>';
+  } else if(screen==='battle'){
+    top=`<div class="box enemy"><span class="ic">⚔</span><div><b>Enemy Tile!</b><small>Owned by <span style="color:#7ab8ff">Thorne</span> · fight or retreat (−8✦)</small></div></div>
+      <div class="vs"><div><div class="who">DEFENDING</div><div class="slot" style="--c:${C.Arcane}"><img src="${still('spell_wraith')}"><div class="cap">Spell Wraith</div></div></div>
+        <div class="x">VS</div><div><div class="who">YOUR ATTACKER</div><div class="slot" id="atk"></div></div></div>
+      <div class="lbl">Choose your attacker</div>`;
+    foot='<button class="btn danger">RETREAT (−8 ✦)</button>';
+  }
+  b.innerHTML=top+`<div id="stage"></div><div class="count" id="count"></div><div class="foot">${foot}</div>`;
+  b.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{tab=t.dataset.t; focus=Math.floor((items().length-1)/2); build();});
+  mountStage();
+}
+function mountStage(){
+  const st=$('stage'), list=items(); focus=Math.min(focus,list.length-1); if(!st) return;
+  const showBg=screen==='claim'||screen==='own2'||screen==='chest';
+  const te=screen==='chest'?'Chest':curEl(); st.innerHTML=(showBg?`<div id="tbg" style="--tc:${C[te]}"><div class="art" style="background-image:url('/img/tiles/tile-${te.toLowerCase()}.png')"></div><div class="fade"></div><div class="hint"></div><div class="tl">${te.toUpperCase()}${te!==tileEl&&screen!=='chest'?' · PREVIEW':''}</div></div>`:'')+list.map(cardHTML).join('')+(screen==='own2'&&ownMode==='el'?ringHTML():'');
+  st.querySelectorAll('[data-el]').forEach(x=>x.onclick=e=>{ e.stopPropagation(); const v=x.dataset.el; if(v===tileEl){ elPick=''; } else elPick=(elPick===v?'':v); build(); });
+  st.querySelectorAll('.card').forEach(c=>c.onclick=e=>{e.stopPropagation(); const i=+c.dataset.i; if(i===focus) openDetail(); else setFocus(i);});
+  attachSwipe(st);
+  requestAnimationFrame(()=>layout(true));
+}
+// Arc layout, sized from the stage so it fits any phone
+function layout(instant){
+  const st=$('stage'); if(!st) return; const s=S();
+  const list=st.querySelectorAll('.card:not(.solo)'), n=list.length; layoutBg(st), W=st.clientWidth, H=st.clientHeight;
+  const cw=Math.max(60,Math.min(s.cw, W*s.cwPct, (H-16)/(268/184)/1.06/((screen==='own2'&&ownMode!=='swap')?BIG*1.15:1)));
+  st.style.setProperty('--cw',cw+'px'); st.style.setProperty('--pivot',s.pivot+'%');
+  const solo=screen==='own2'&&ownMode!=='swap';
+  const r=reduced(), ms=instant||r?0:s.ms, up=solo?0:Math.min(H*s.rise, Math.max(0, H/2-(cw*268/184)/2-6));   // never raise the fan off the top
+  list.forEach((c,i)=>{
+    // v1.3: wrap around, so the chosen card is always centred with the others fanned evenly on both sides
+    let d=((i-focus)%n+n)%n; if(d>n/2||(d===n/2&&wrapLeft)) d-=n;
+    const front=d===0, sc=(front?1:s.side)*(solo?BIG:1);
+    c.style.transition=ms?`transform ${ms}ms cubic-bezier(.3,.7,.3,1), filter ${ms}ms`:'none';
+    c.style.transform=r ? `translate(-50%,-50%) translate(${d*cw*0.62}px,${-up}px) scale(${sc})`
+      : `translate(-50%,-50%) translateY(${(front?-s.lift:Math.abs(d)*s.drop)-up}px) rotate(${d*s.angle}deg) scale(${sc})`;
+    c.style.transformOrigin=solo?'50% 50%':''; c.style.zIndex=20-Math.abs(d); c.style.filter=front?'none':`brightness(${s.dim})`;
+    c.style.opacity=r&&!front&&Math.abs(d)>1?0:1;
+    const img=c.querySelector('img'), o=items()[i], want=front?anim(o.id):still(o.id);
+    if(!img.src.endsWith(want)){ img.src=want; img.onerror=()=>{img.onerror=null; img.src=still(o.id);}; }
+  });
+  placeRing(st,W,H);
+  if(screen==='chest'&&chestStep){ const d=document.querySelector('[data-cdo]'), oo=items()[focus]; if(d&&oo) d.textContent=`${reward==='potion'?'Heal':'Charm'} ${oo.name}${reward==='potion'?` · +${Math.min(30,oo.hurt)} HP`:''}`; }
+  const o=items()[focus]; hintBg(o);
+  if($('count')&&!(screen==='chest'&&!chestStep)) $('count').innerHTML=screen==='own2'&&ownMode==='el'?(elPick?`Preview · Moss Golem on <b style="color:${C[elPick]}">${elPick}</b>`:'Tap an element to preview it · 18✦'):screen==='own2'&&ownMode==='swap'&&n?`<b>${o.name}</b> · ${focus+1} of ${n} · Moss Golem returns to hand`:screen==='own2'?'<b>Moss Golem</b> · stationed here':n?`<b>${o.name}</b> · ${focus+1} of ${n}`:'';
+  // Battle: the front card is your attacker
+  const a=$('atk'); if(a&&o){ a.style.setProperty('--c',C[o.el]); a.innerHTML=`<img src="${still(o.id)}"><div class="cap">${o.name}</div>`; }
+}
+function layoutBg(st){ const t=$('tbg'); if(!t) return; t.classList.toggle('ring',!!$('ring')); const W=st.clientWidth,H=st.clientHeight;
+  t.style.width=W*BG.bw+'px'; t.style.height=H*BG.bh+'px'; t.style.marginTop=BG.by+'px';
+  ['br','sat','blur','fade','glow'].forEach(k=>t.style.setProperty('--'+k,BG[k])); t.classList.toggle('nohint',!$('hint').checked); }
+function hintBg(o){ const t=$('tbg'); if(!t) return; const g=ground(o); t.classList.toggle('home',g==='home'); t.classList.toggle('weak',g==='weak');
+  t.querySelector('.hint').textContent=g==='home'?'HOME GROUND · +15% DEF / ATK':g==='weak'?'WEAK GROUND · −15% DEF':''; }
+function wireOwn2(b){
+  b.querySelectorAll('[data-back]').forEach(x=>x.onclick=()=>{ownMode='';elPick='';focus=0;build();});
+  b.querySelectorAll('.ab').forEach(x=>x.onclick=()=>{ const a=x.dataset.a;
+    if(a!=='sac') sacArm=false; if(a==='heal'||a==='sac'){ if(ownMode){ ownMode=''; elPick=''; focus=0; } }
+    if(a==='heal'){ if(!$('hurt').checked) return; $('hurt').checked=false; toast('Moss Golem healed +40 HP · −5✦'); build(); }
+    else if(a==='swap'){ ownMode=ownMode==='swap'?'':'swap'; elPick=''; focus=ownMode?Math.floor((handN-1)/2):0; build(); }
+    else if(a==='el'){ ownMode=ownMode==='el'?'':'el'; elPick=''; focus=0; build(); }
+    else if(a==='sac'){ if(!sacArm){ sacArm=true; build(); setTimeout(()=>{ if(sacArm){sacArm=false; if(screen==='own2'&&ownMode==='') build();} },3000); } else { sacArm=false; toast('Moss Golem sacrificed · +15✦ · tile goes neutral'); build(); } }
+  });
+  const d=b.querySelector('[data-do]'); if(d) d.onclick=()=>{ toast(`Tile 4 is now ${elPick} · −18✦`); tileEl=elPick; $('tileEl').value=tileEl; ownMode=''; elPick=''; build(); };
+}
+// Element wheel round the stationed card: clockwise from the top, each arrow points at what that element beats
+const SIDE=0.42;   // side circles' height as a share of Light / Dark's distance
+const WHEEL=['Light','Undead','Arcane','Dark','Beast','Nature'];
+function ringHTML(){
+  return `<div id="ring"><svg id="ringsvg"></svg>${WHEEL.map(e=>`<div class="wb ${e===tileEl?'cur':''} ${e===elPick?'on':''}" data-el="${e}" style="--c:${C[e]}"><span>${e}</span>${e===tileEl?'<em>now</em>':''}</div>`).join('')}</div>`;
+}
+function placeRing(st,W,H){
+  const r=$('ring'); if(!r) return; const bW=W*BG.bw, bH=H*BG.bh, bs=Math.min(60, bW*0.19), rx=bW/2-bs/2-6, ry=bH/2-bs/2-6, cx=W/2, cy=H/2+BG.by;
+  const fc=st.querySelector('.card'), cH=fc?fc.offsetWidth*268/184*BIG:ry*2, ryTB=Math.min(ry, cH/2+bs/2+14);   // Light / Dark sit just above and below the card
+  const pts=WHEEL.map((e,i)=>{ const a=(-90+i*60)*Math.PI/180; return [cx+rx*Math.cos(a), cy+((i%3)===0?ryTB*Math.sin(a):Math.sign(Math.sin(a))*ryTB*SIDE)]; });   // side four pulled in towards the middle
+  r.querySelectorAll('.wb').forEach((b,i)=>{ b.style.width=b.style.height=bs+'px'; b.style.left=(pts[i][0]-bs/2)+'px'; b.style.top=(pts[i][1]-bs/2)+'px'; });
+  const sv=$('ringsvg'); sv.setAttribute('width',W); sv.setAttribute('height',H);
+  sv.innerHTML=WHEEL.map((e,i)=>{ const [x1,y1]=pts[i],[x2,y2]=pts[(i+1)%6], dx=x2-x1, dy=y2-y1, L=Math.hypot(dx,dy), ux=dx/L, uy=dy/L, g=bs/2+4;
+    const ax=x1+ux*g, ay=y1+uy*g, bx=x2-ux*(g+8), by=y2-uy*(g+8);   // full length, circle to circle; drawn behind the card
+    return `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${C[e]}" stroke-width="2.5" opacity=".85"/><polygon points="${bx+ux*8},${by+uy*8} ${bx-uy*5},${by+ux*5} ${bx+uy*5},${by-ux*5}" fill="${C[e]}"/>`; }).join('');
+}
+// A: held hand — every card fits the width; overlap only when it must
+function layoutHand(){
+  const row=$('hsrow'); if(!row) return; const list=items(), n=list.length, setup=HS.ctx==='setup';
+  const W=row.clientWidth, cw=HS.w, ch=cw*268/184, gap=n>1?Math.min(HS.gap, (W-cw*n)/(n-1)):0, total=cw*n+gap*(n-1), x0=(W-total)/2;
+  row.style.height=(ch+HS.lift+HS.drop+10)+'px'; row.style.setProperty('--hw',cw+'px');
+  row.innerHTML=list.map((o,i)=>{ const g=setup?ground(o):''; return `<div class="hc ${g} ${i===hsSel?'sel':''}" data-i="${i}" style="--c:${C[o.el]}"><img src="/img/monsters/mini/monster-${o.id}-mini.png" alt=""><div class="band"></div></div>`; }).join('');   // mini art only, element colour band
+  row.querySelectorAll('.hc').forEach((c,i)=>{
+    const t=n>1?(i/(n-1))*2-1:0, rot=t*HS.arc, dy=Math.abs(t)**2*HS.drop - (i===hsSel?HS.lift:0);
+    c.style.left=(x0+i*(cw+gap))+'px'; c.style.zIndex=i===hsSel?30:10+i;
+    c.style.transform=`translateY(${dy}px) rotate(${rot}deg)${i===hsSel?' scale(1.06)':''}`;
+    c.onclick=()=>{ if(hsSel===i){ openDetail(i); } else { hsSel=i; layoutHand(); } };
+  });
+}
+function toast(t){ const e=document.createElement('div'); e.className='toast'; e.textContent=t; $('phone').appendChild(e); setTimeout(()=>e.remove(),1800); }
+let wrapLeft=false;   // even hands: which side the odd card out sits on (follows the last swipe)
+function setFocus(i){ const n=items().length; if(!n) return; wrapLeft=i<focus; focus=((i%n)+n)%n; layout(); }
+function openDetail(){
+  const o=items()[focus]; $('dimg').src=anim(o.id); $('dname').textContent=o.name; const a=$('dact'); a.className='act';
+  if(screen==='shop'){ const p=tab==='buy'?priceOf(o):0, can=tab==='sell'||(p<=MANA&&mode!=='full');
+    a.textContent=tab==='sell'?`Sell · +${o.refund}✦`:mode==='full'?'Hand full':p>MANA?`Short ${p-MANA}✦`:`Buy · ${p}✦`; if(!can)a.classList.add('off'); }
+  else if(screen==='claim') a.textContent=`Claim tile 10 · ${o.fee}✦`;
+  else if(screen==='own') a.textContent=`Swap in · ${o.fee}✦`;
+  else if(screen==='own2') a.textContent=ownMode==='swap'?`Swap in · ${o.fee}✦`:'Moss Golem · stationed';
+  else if(screen==='temple') a.textContent='Offer · 15✦';
+  else { a.textContent='Attack!'; a.classList.add('red'); }
+  $('detail').classList.add('on');
+}
+$('detail').onclick=()=>$('detail').classList.remove('on');
+function attachSwipe(st){ let sx=null;
+  st.addEventListener('pointerdown',e=>{sx=e.clientX;});
+  st.addEventListener('pointerup',e=>{ if(sx==null)return; const dx=e.clientX-sx; sx=null; if(Math.abs(dx)>30) setFocus(focus+(dx<0?1:-1)); }); }
+addEventListener('keydown',e=>{ if(e.key==='ArrowRight')setFocus(focus+1); if(e.key==='ArrowLeft')setFocus(focus-1); });
+
+// panel
+const bgKeys=['bw','bh','by','br','sat','blur','fade','glow'];
+function syncBg(){ bgKeys.forEach(k=>{ $(k).value=BG[k]; $('v_'+k).textContent=BG[k]; }); }
+bgKeys.forEach(k=>$(k).oninput=()=>{ BG[k]=+$(k).value; $('v_'+k).textContent=BG[k]; saveBg(); layout(true); });
+$('tileEl').onchange=()=>{ tileEl=$('tileEl').value; build(); };
+$('hint').onchange=()=>layout(true);
+$('hurt').onchange=()=>build();
+$('resetBg').onclick=()=>{ BG={...BGDEF}; saveBg(); syncBg(); layout(true); };
+const keys=['cw','cwPct','angle','pivot','drop','side','dim','lift','rise','ms'];
+function syncPanel(){ const s=S(); keys.forEach(k=>{ $(k).value=s[k]; $('v_'+k).textContent=s[k]; }); }
+keys.forEach(k=>$(k).oninput=()=>{ S()[k]=+$(k).value; $('v_'+k).textContent=S()[k]; save(); layout(true); });
+$('gear').onclick=()=>$('panel').classList.toggle('on');
+$('reduced').onchange=()=>layout(true);
+const hsKeys={hsN:'n',hsW:'w',hsGap:'gap',hsArc:'arc',hsDrop:'drop',hsLift:'lift',hsFanH:'fanH'};
+function syncHs(){ for(const [id,k] of Object.entries(hsKeys)){ $(id).value=HS[k]; $('v_'+id).textContent=HS[k]; } $('hsMode').value=HS.mode; $('hsCtx').value=HS.ctx; }
+for(const [id,k] of Object.entries(hsKeys)) $(id).oninput=()=>{ HS[k]=+$(id).value; $('v_'+id).textContent=HS[k]; saveHs(); if(k==='fanH'||k==='n'){ focus=Math.min(focus,HS.n-1); build(); } else if(HS.mode==='A') layoutHand(); };
+$('hsMode').onchange=()=>{ HS.mode=$('hsMode').value; saveHs(); focus=Math.floor((HS.n-1)/2); build(); };
+$('hsCtx').onchange=()=>{ HS.ctx=$('hsCtx').value; saveHs(); build(); };
+$('resetHs').onclick=()=>{ HS={...HSDEF}; saveHs(); syncHs(); build(); };
+$('reward').onchange=()=>{ reward=$('reward').value; chestStep=0; focus=0; build(); };
+$('mode').onchange=()=>{ mode=$('mode').value; build(); };
+$('hn').onchange=()=>{ handN=+$('hn').value; focus=Math.floor((items().length-1)/2); build(); };
+$('screen').onchange=()=>{ screen=$('screen').value; chestStep=0; ownMode=''; elPick=''; sacArm=false; tab='buy'; focus=Math.floor((items().length-1)/2); syncPanel(); build(); };
+$('reset').onclick=()=>{ const k=screen==='shop'?'shop':'hand'; ALL[k]={...DEF[k]}; save(); syncPanel(); layout(true); };
+$('copy').onclick=()=>{ const t=JSON.stringify({SHOP_FAN:ALL.shop,HAND_FAN:ALL.hand,HAND_STRIP:HS,CLAIM_BG:Object.assign({hint:$('hint').checked},BG)},null,1); $('out').style.display='block'; $('out').textContent=t; try{navigator.clipboard.writeText(t)}catch(_){} };
+function applySize(){
+  const v=$('size').value, ph=$('phone');
+  if(v==='full'){ ph.style.setProperty('--pw','100vw'); ph.style.setProperty('--ph','100vh'); document.body.classList.remove('framed'); }
+  else { const [w,h]=v.split('x'); ph.style.setProperty('--pw',w+'px'); ph.style.setProperty('--ph',h+'px'); document.body.classList.add('framed'); }
+  requestAnimationFrame(()=>layout(true));
+}
+$('size').onchange=applySize;
+addEventListener('resize',()=>layout(true));
+if(innerWidth<600) $('size').value='full';
+const qs=new URLSearchParams(location.search); if(qs.get('screen')){ screen=qs.get('screen'); $('screen').value=screen; }
+focus=Math.floor((items().length-1)/2);
+syncPanel(); syncBg(); syncHs(); applySize(); build();
+</script>
+</body></html>

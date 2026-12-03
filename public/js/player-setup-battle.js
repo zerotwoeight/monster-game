@@ -1,3 +1,4 @@
+// v0.6.14 (2026-12-03): two-tap Retreat restored (lost when an older copy was saved over v0.6.12); keeps the setup-waiting status bar.
 // v0.5.90 (2026-11-28): battle picker banner reads STRONG / WEAK / NEUTRAL (no multiplier).
 // player-setup-battle.js: split from the inline page script (L2). Loaded in order by player.html; all files share one global scope.
 // ─── SETUP PHASE ─────────────────────────────────────────────────────────────
@@ -84,6 +85,7 @@ function dismissSetupInstructions() {
 
 let _tpSetupKey = null;   // v0.5.73: last setup_preview sent
 function renderSetup() {
+  const me = G.players[myIdx];
   // v0.5.12: ring-based setup — pick an open tile on the ring, then a summon from the hand strip
   updateStatusBar(true);
   const setupTurnKey = `${G.round}-${G.setupRound||1}-${G.setupTurnIdx||0}`;
@@ -116,8 +118,7 @@ function renderSetup() {
 
   document.getElementById('main-content').innerHTML = `
     <div class="wc-wrap">
-      <div class="setup-status-line">Round ${G.setupRound || 1} of 3${G.setupTotalTurns > 0 ? ` · Turn ${(G.setupTurnIdx||0)+1}/${G.setupTotalTurns}` : ''}</div>
-      <div class="wc-whose" style="padding-bottom:2px"><span style="font-weight:600">Your turn</span><span style="color:var(--text-mute)">&nbsp;— claim a tile for free</span></div>
+      <div class="wt-line wt-setup"><span class="wt-dot" style="--p:${me ? me.color : 'var(--gold)'}"></span><b>Your turn</b><span class="wt-doing">· place a summon</span><span class="wt-chip">Setup ${G.setupRound || 1}/3</span></div>
       ${buildBoardRing(sel, true, true)}
       ${!myHand.length ? '<div style="text-align:center;padding:12px 16px;color:var(--text-mute);font-size:13px;">No summons in hand — you must pass.</div>' : ''}
     </div>`;
@@ -170,7 +171,7 @@ function doSetupClaimTile(pos, iid) {
 
 function renderSetupWaiting() {
   const cp = G.players[G.currentPlayer];
-  updateStatusBar(false);
+  updateStatusBar(true);   // v0.6.12: status bar back on the setup waiting screen
   updateHandStrip(true);
   document.getElementById('main-content').classList.remove('no-hand');
   document.getElementById('action-bar').classList.remove('visible');
@@ -191,17 +192,10 @@ function renderSetupWaiting() {
 
   document.getElementById('main-content').innerHTML = `
     <div class="wc-wrap">
-      <div class="wc-phase-hdr">${G.autoSetupRunning ? 'Auto Setup' : 'Setup Phase'} · Round ${G.setupRound||1} of 3${G.setupTotalTurns > 0 ? ` · Turn ${(G.setupTurnIdx||0)+1}/${G.setupTotalTurns}` : ''}</div>
-      <div class="wc-whose">
-        <div class="waiting-pulse"></div>
-        <span style="color:${cp?.color||'var(--text)'};font-weight:600">${cp?.name||'?'}</span>
-        <span style="color:var(--text-mute)"> is choosing…</span>
-      </div>
-      ${buildBoardRing(_setupCarouselIdx, true)}
-      <div class="wc-claimed-panel">
-        <div class="wc-claimed-hdr">Claimed So Far</div>
-        ${tileRows}
-      </div>
+      <div class="wt-line wt-setup">${_ringFollow
+        ? `<span class="wt-dot" style="--p:${cp?.color}"></span><b style="color:${cp?.color}">${cp?.name || '?'}</b><span class="wt-doing">· ${G.autoSetupRunning ? 'auto setup' : 'placing'}</span>`
+        : `<button class="wt-back" onclick="ringSetFollow(true)">Looking around · <b style="color:${cp?.color}">follow ${cp?.name || ''}</b></button>`}<span class="wt-chip">Setup ${G.setupRound || 1}/3</span></div>
+      ${buildBoardRing(_setupCarouselIdx, true, false, true)}
     </div>`;
   attachBoardRing();
 }
@@ -263,6 +257,10 @@ function doSetupPass() {
   setupTileStr = '';
 }
 
+const _fk = (tag) => tag + ':' + G.round + ':' + G.turnCount + ':' + G.currentPlayer;   // v0.6.04: compact fan focus key per visit
+function _hfCard(m, opts, badge) { return renderCard(m, Object.assign({ size:'full', showCost:false }, opts)) + (badge || ''); }
+function _hfFee(m, me) { const fee = m.claimFee ?? m.cost; return `<span class="sf-badge ${me.mana < fee ? 'short' : 'price'}">${me.mana < fee ? 'short ' + (fee - me.mana) : fee}✦</span>`; }
+
 function renderClaim() {
   const me = G.players[myIdx];
   updateStatusBar(true);
@@ -270,14 +268,8 @@ function renderClaim() {
   document.getElementById('main-content').classList.add('no-hand');
 
   const tile = G.board[me.position];
-  const pickerCards = myHand.map((m, i) => renderCard(m, {
-    size:'full',
-    dim: me.mana < (m.claimFee ?? m.cost) || !(m.canUse ?? true),
-    onclick: `openClaimDetail(${i})`,
-    ..._groundOpts(m, tile && tile.element),   // v0.5.44: home / weak ground highlight, same as setup
-  })).join('');
-
-  document.getElementById('main-content').innerHTML = `
+  // v0.6.04: compact fan instead of the scrolling row
+  document.getElementById('main-content').innerHTML = `<div class="hf-wrap">
     <div class="resolve-banner claim">
       <span class="resolve-icon">🚩</span>
       <div>
@@ -285,17 +277,36 @@ function renderClaim() {
         <div class="resolve-sub">Tile ${me.position} · <span style="color:${TYPE_COLOR[tile.element]}">${tile.element}</span> — station a summon to claim.</div>
       </div>
     </div>
-    <div class="picker-label">Choose a summon to station</div>
-    <div class="picker-scroll" id="claim-picker-scroll"><div class="scroll-inner">${pickerCards}</div></div>
-    ${scrollNavHTML('claim-picker-scroll','claim-dot',myHand.length)}
-    <div style="display:flex;justify-content:center;padding:20px 16px 8px;">
-      ${renderPlayerTileCard(tile)}
-    </div>`;
-
-  attachShopScrollListener('claim-picker-scroll','claim-dot',myHand.length);
+    <div class="picker-label hf-label">Choose a summon to station</div>
+    ${myHand.length ? fanHTML('hf-claim') : ''}</div>`;
+  fanMount(_fk('claim'), 'hf-claim', myHand, {
+    card: (m) => _hfCard(m, { dim: me.mana < (m.claimFee ?? m.cost) || !(m.canUse ?? true), ..._groundOpts(m, tile && tile.element) }, _hfFee(m, me)),
+    onFront: (i) => openClaimDetail(i),
+    onFocus: (i) => _claimBgHint(myHand[i], tile && tile.element),
+  });
+  _claimBg(tile && tile.element);   // v0.6.06: tile art as the backdrop behind the fan
+  _claimBgHint(myHand[fanFocusIndex(_fk('claim')) || 0], tile && tile.element);
   selectedIid = null;
-  _pickerBar(myHand.length ? 'Tap a summon to view and <b>claim</b>' : 'No summons in hand',
-    `<button class="action-btn secondary" onclick="send('skip_claim')">Skip</button>`);
+  _pickerBar(myHand.length ? '' : 'No summons in hand',
+    `<button class="action-btn secondary hf-btn" onclick="send('skip_claim')">Skip</button>`);
+}
+
+// v0.6.06: Claim backdrop — the tile's art behind the fan (CLAIM_BG tuned in shop-lab v1.4).
+// The frame glows gold on home ground / red on weak ground for the card in front.
+const CLAIM_BG = { hint:true, bw:0.95, bh:0.93, by:0, br:0.85, sat:1, blur:0, fade:0.55, glow:0.8 };   // v0.6.07: shop-lab v1.6 values; Own tile shares them
+function _claimBg(el, stageId, note) {
+  const st = document.getElementById(stageId || 'hf-claim'); if (!st || !el || !TILE_IMG[el]) return;
+  const B = CLAIM_BG, d = document.createElement('div');
+  d.id = 'hf-tbg'; d.className = 'hf-tbg';
+  d.style.cssText = `--tc:${TYPE_COLOR[el]};width:${B.bw*100}%;height:${B.bh*100}%;margin-top:${B.by}px;--br:${B.br};--sat:${B.sat};--blur:${B.blur};--fade:${B.fade};--glow:${B.glow}`;
+  d.innerHTML = `<div class="art" style="background-image:url('${TILE_IMG[el]}')"></div><div class="fade"></div><div class="hint"></div><div class="tl">${String(el).toUpperCase()}${note || ''}</div>`;
+  st.insertBefore(d, st.firstChild);
+}
+function _claimBgHint(m, el) {
+  const t = document.getElementById('hf-tbg'); if (!t || !CLAIM_BG.hint) return;
+  const g = m ? homeField(m, el) : null;
+  t.classList.toggle('home', g === 'boost'); t.classList.toggle('weak', g === 'weak');
+  t.querySelector('.hint').textContent = g === 'boost' ? 'HOME GROUND · +15% DEF / ATK' : g === 'weak' ? 'WEAK GROUND · −15% DEF' : '';
 }
 
 // ─── PICKER CONTEXTS ON THE SHARED SHEET (v0.5.08) ──────────────────────────
@@ -344,9 +355,12 @@ function openBattleDetail(i) {
     title:'Choose Attacker',
     renderItem: _battleSlide,
     onChange: (m) => { selectedIid = m.iid; send('preview_attacker', { iid: m.iid }); },
-    onClose:  () => {
-      selectedIid = null;
-      if (G && G.phase === 'resolve:battle' && G.currentPlayer === myIdx) { send('preview_attacker', { iid: null }); setTimeout(render, 0); }
+    onClose:  () => {   // v0.6.04: the attacker is the fan's front card — bring the card last viewed to the front
+      if (G && G.phase === 'resolve:battle' && G.currentPlayer === myIdx) {
+        const i = myHand.findIndex(m => m.iid === selectedIid);
+        if (i >= 0 && _hf[_fk('battle')]) _hf[_fk('battle')].focus = i;
+        setTimeout(render, 0);
+      }
     },
   });
 }
@@ -740,6 +754,9 @@ function renderBattle() {
   const tile = G.board[me.position];
   const defM = tile?.summon;
   const defOwner = tile ? G.players[tile.ownerId] : null;
+  // v0.6.04: the front card of the fan is your attacker
+  const _bk = _fk('battle');
+  if (myHand.length) { const fi = fanFocusIndex(_bk); const pick = myHand[fi != null ? Math.min(fi, myHand.length - 1) : Math.floor((myHand.length - 1) / 2)]; if (!myHand.some(m => m.iid === selectedIid) && pick) { selectedIid = pick.iid; send('preview_attacker', { iid: pick.iid }); } }
   const selM = myHand.find(m => m.iid === selectedIid);
 
   let effBadge = '';
@@ -756,15 +773,7 @@ function renderBattle() {
     return strong1 || strong2;
   }
 
-  const pickerCards = myHand.map((m, i) => renderCard(m, {
-    size:'full',
-    dim: false,  // Ascendants always usable in battle; condition only gates tile claiming
-    onclick: `openBattleDetail(${i})`,
-    typeAdvantage: !!defM && typeEff(m, defM.type).cls === 'strong',
-    typeWeak:      !!defM && typeEff(m, defM.type).cls === 'weak',
-  })).join('');
-
-  document.getElementById('main-content').innerHTML = `
+  document.getElementById('main-content').innerHTML = `<div class="hf-wrap hf-battle">
     <div class="resolve-banner battle">
       <span class="resolve-icon">⚔️</span>
       <div>
@@ -775,80 +784,142 @@ function renderBattle() {
     ${defM ? `<div class="battle-matchup">
       <div class="battle-slot"><div class="battle-slot-label">Defending</div>${renderCard(defM,{size:'full',showCost:false})}</div>
       <div class="vs-badge">VS</div>
-      <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px"><div class="battle-slot-label">Your Attacker</div>${selM ? renderCard(selM,{size:'full',showCost:false, typeAdvantage: typeEff(selM, defM.type).cls==='strong', typeWeak: typeEff(selM, defM.type).cls==='weak'}) : `<div style="width:130px;height:186px;border-radius:10px;border:2px dashed var(--border2);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--text-mute);text-align:center;padding:8px">Tap a card below</div>`}</div>
+      <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px" id="hf-atk-slot"><div class="battle-slot-label">Your Attacker</div>${selM ? renderCard(selM,{size:'full',showCost:false, typeAdvantage: typeEff(selM, defM.type).cls==='strong', typeWeak: typeEff(selM, defM.type).cls==='weak'}) : `<div style="width:130px;height:186px;border-radius:10px;border:2px dashed var(--border2);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--text-mute);text-align:center;padding:8px">Tap a card below</div>`}</div>
     </div>
-    ${effBadge}` : ''}
-    <div class="picker-label">Choose your attacker</div>
-    <div class="picker-scroll" id="battle-picker-scroll"><div class="scroll-inner">${pickerCards}</div></div>
-    ${scrollNavHTML('battle-picker-scroll','battle-dot',myHand.length)}`;
+    <div id="hf-eff">${effBadge}</div>` : ''}
+    <div class="picker-label hf-label">Choose your attacker</div>
+    ${myHand.length ? fanHTML('hf-battle') : ''}</div>`;
+  const _effOf = (m) => defM ? typeEff(m, defM.type).cls : '';
+  fanMount(_bk, 'hf-battle', myHand, {
+    focus: Math.max(0, myHand.findIndex(m => m.iid === selectedIid)),
+    card: (m) => _hfCard(m, { typeAdvantage: _effOf(m) === 'strong', typeWeak: _effOf(m) === 'weak' }),
+    onFront: (i) => openBattleDetail(i),
+    onFocus: (i) => {   // swap the attacker slot in place (no full re-render, so the fan keeps animating)
+      const m = myHand[i]; if (!m) return;
+      selectedIid = m.iid; send('preview_attacker', { iid: m.iid });
+      const slot = document.getElementById('hf-atk-slot');
+      if (slot && defM) { const e = _effOf(m); slot.innerHTML = `<div class="battle-slot-label">Your Attacker</div>${renderCard(m, {size:'full', showCost:false, typeAdvantage: e === 'strong', typeWeak: e === 'weak'})}`;
+        const eb = document.getElementById('hf-eff'); if (eb) { const ef = typeEff(m, defM.type); eb.innerHTML = `<div style="text-align:center;padding-bottom:8px"><span class="type-eff-badge ${ef.cls}">${ef.label}</span></div>`; } }
+    },
+  });
 
-  attachShopScrollListener('battle-picker-scroll','battle-dot',myHand.length);
-
-  _pickerBar(myHand.length ? 'Tap a summon to view and <b>attack</b>' : 'No summons in hand',
-    `<button class="action-btn danger-btn" onclick="doRetreat()">Retreat (−8 ✦)</button>`);
+  // v0.6.20: after Attack the battle screen redraws for a moment before the fight opens; show a quiet
+  // "Attacking…" instead of flashing the Retreat button (falls back after 4 s if the server says no)
+  const _atk = !!(G && G.battleRoll) || ((typeof _attackPending !== 'undefined') && _attackPending && Date.now() - _attackPending < 4000);   // the fight is committed once the dice open
+  if (_atk) setTimeout(() => { if (G && G.phase === 'resolve:battle') render(); }, 4050);
+  _pickerBar(myHand.length ? '' : 'No summons in hand', _atk
+    ? `<button class="action-btn secondary hf-btn" disabled style="opacity:.6">Attacking…</button>`
+    : `<button class="action-btn danger-btn hf-btn" id="retreat-btn" onclick="_retreatTap(this)">${_retreatLabel()}</button>`);
 }
 
 // ─── OWN TILE ────────────────────────────────────────────────────────────────
+// v0.6.07: Own tile redesign (shop-lab v1.6) — the stationed summon on the tile backdrop, four buttons
+// (Heal / Swap / Sacrifice / Element) that stay on every view and double as cancel, the element wheel round the card.
+let _own = { key:null, mode:'', pick:'', sac:0 };
+const OWN_BIG = 1.3, OWN_SIDE = 0.42, OWN_WHEEL = ['Light','Undead','Arcane','Dark','Beast','Nature'], CHANGE_COST = 18;
+function _ownTap(a) {
+  const me = G.players[myIdx], tile = G.board[me.position], st = tile && tile.summon; if (!st) return;
+  if (a !== 'sac') _own.sac = 0;
+  if (a === 'heal') { _own.mode = ''; _own.pick = ''; if (st.hp < st.maxHp && me.mana >= 5) doHeal(); else renderOwn(); return; }
+  if (a === 'swap') { if (!myHand.length) return; _own.mode = _own.mode === 'swap' ? '' : 'swap'; _own.pick = ''; }
+  if (a === 'el')   { if (me.mana < CHANGE_COST) return; _own.mode = _own.mode === 'el' ? '' : 'el'; _own.pick = ''; }
+  if (a === 'sac')  {
+    _own.mode = ''; _own.pick = '';
+    if (_own.sac && Date.now() - _own.sac < 3000) { _own.sac = 0; SFX.claim && SFX.claim(); send('sacrifice_tile'); return; }
+    _own.sac = Date.now(); setTimeout(() => { if (_own.sac && Date.now() - _own.sac >= 2900) { _own.sac = 0; if (G && G.phase === 'resolve:own') renderOwn(); } }, 3000);
+  }
+  renderOwn();
+}
+function _ownPickEl(el) {
+  const tile = G.board[G.players[myIdx].position];
+  _own.pick = (el === tile.element || el === _own.pick) ? '' : el;
+  renderOwn();
+}
 function renderOwn() {
   const me = G.players[myIdx];
   updateStatusBar(true);
-  updateHandStrip(false);   // v0.5.09: swap row already shows the hand
-  document.getElementById('main-content').classList.add('no-hand');
+  updateHandStrip(false);
+  const mc = document.getElementById('main-content');
+  mc.classList.add('no-hand');
 
   const tile = G.board[me.position];
-  const stationed = tile?.summon;
-  const missing = stationed ? stationed.maxHp - stationed.hp : 0;
-  const canHeal = stationed && missing > 0 && me.mana >= 5;
-  const canSwap = myHand.length > 0; // Swap is net-zero (stationed returns to hand) — full hand is always valid
-  const CHANGE_COST = 18;
+  const st = tile?.summon;
+  const k = _fk('own'); if (_own.key !== k) _own = { key:k, mode:'', pick:'', sac:0 };
+  if (!st) _own.mode = '';
+  const healAmt = (G.battleRules === 'v1') ? 20 : 40;
+  const missing = st ? st.maxHp - st.hp : 0;
+  const canHeal = st && missing > 0 && me.mana >= 5;
+  const canEl = me.mana >= CHANGE_COST;
+  const myTiles = G.board.filter(t => t.ownerId === myIdx).length;
+  const sacArm = _own.sac && Date.now() - _own.sac < 3000;
+  const viewEl = (_own.mode === 'el' && _own.pick) || tile.element;
 
-  const swapCards = myHand.map((m, i) => renderCard(m, {
-    size:'full',
-    dim: me.mana < (m.claimFee ?? m.cost) || !(m.canUse ?? true),
-    onclick: `openSwapDetail(${i})`,
-    ..._groundOpts(m, tile && tile.element),   // v0.5.44
-  })).join('');
+  const healSub = !st ? '' : missing <= 0 ? 'Full HP' : me.mana < 5 ? `short ${5 - me.mana}✦` : `+${Math.min(healAmt, missing)} HP · 5✦`;
+  const acts = st ? `<div class="own-acts">
+      <button class="own-ab${canHeal ? '' : ' off'}" onclick="_ownTap('heal')"><i>♥</i><b>Heal</b><small class="${canHeal ? 'g' : ''}">${healSub}</small></button>
+      <button class="own-ab${myHand.length ? '' : ' off'}${_own.mode === 'swap' ? ' on' : ''}" onclick="_ownTap('swap')"><i>⇄</i><b>Swap</b><small>${myHand.length ? 'deploy fee' : 'hand empty'}</small></button>
+      <button class="own-ab${sacArm ? ' arm' : ''}" onclick="_ownTap('sac')"><i>☠</i><b>${sacArm ? 'Sure?' : 'Sacrifice'}</b><small class="r">${sacArm && myTiles <= 1 ? 'last tile!' : '+15✦'}</small></button>
+      <button class="own-ab${canEl ? '' : ' off'}${_own.mode === 'el' ? ' on' : ''}" onclick="_ownTap('el')"><i>◈</i><b>Element</b><small>${canEl ? CHANGE_COST + '✦' : `short ${CHANGE_COST - me.mana}✦`}</small></button>
+    </div>` : '';
 
-  const elBtns = ['Light','Dark','Arcane','Undead','Beast','Nature'].map(el =>
-    `<button class="el-btn${tile.element===el?' selected':''}" style="${tile.element===el?`background:${TYPE_COLOR[el]}33;border-color:${TYPE_COLOR[el]};color:${TYPE_COLOR[el]}`:''}" onclick="doChangeElement('${el}')">${el}</button>`
-  ).join('');
+  let count = '';
+  if (!st) count = 'No summon stationed';
+  else if (_own.mode === 'el') count = _own.pick ? `Preview · ${st.name} on <b style="color:${TYPE_COLOR[_own.pick]}">${_own.pick}</b>` : `Tap an element to preview it · ${CHANGE_COST}✦`;
+  else if (sacArm) count = myTiles <= 1 ? '<b style="color:#ff8f8a">Your last tile</b> · sacrificing it may knock you out' : `Tap again to sacrifice <b>${st.name}</b> · tile goes neutral`;
+  else if (_own.mode !== 'swap') count = `<b>${st.name}</b> · stationed here`;
 
-  document.getElementById('main-content').innerHTML = `
-    <div class="resolve-banner own">
-      <span class="resolve-icon">🏠</span>
-      <div>
-        <div class="resolve-title">Your Tile</div>
-        <div class="resolve-sub">Tile ${me.position} · <span style="color:${TYPE_COLOR[tile.element]}">${tile.element}</span>${stationed ? ` · ${stationed.name} stationed (${stationed.hp}/${stationed.maxHp} HP)` : ' · Empty'}</div>
-      </div>
-    </div>
-    ${stationed ? `
-    <div class="own-tile-options">
-      <div class="own-tile-opt${!canHeal ? ' unaffordable' : ''}" onclick="${canHeal ? 'doHeal()' : ''}">
-        <span class="own-tile-opt-icon">💚</span>
-        <div class="own-tile-opt-text">
-          <div class="own-tile-opt-name">Heal ${stationed.name}</div>
-          <div class="own-tile-opt-desc">${missing > 0 ? `+20 HP · ${stationed.hp} → ${Math.min(stationed.maxHp, stationed.hp + 20)} / ${stationed.maxHp}` : 'Already at full HP'}</div>
-        </div>
-        <span class="own-tile-opt-cost">5 ✦</span>
-      </div>
-      <div class="own-tile-opt" onclick="doSacrificeTile()" style="border-color:rgba(180,60,60,.35)">
-        <span class="own-tile-opt-icon">💀</span>
-        <div class="own-tile-opt-text">
-          <div class="own-tile-opt-name">Sacrifice ${stationed.name}</div>
-          <div class="own-tile-opt-desc">Destroy summon · tile goes neutral</div>
-        </div>
-        <span class="own-tile-opt-cost" style="color:#e07070">+15 ✦</span>
-      </div>
-    </div>
-    ${canSwap ? `<div class="picker-label">Swap stationed summon <span style="text-transform:none;letter-spacing:0;color:var(--text-mute);font-weight:400">· tap a card</span></div><div class="picker-scroll" id="own-swap-scroll"><div class="scroll-inner">${swapCards}</div></div>${scrollNavHTML('own-swap-scroll','own-swap-dot',myHand.length)}` : ''}` : ''}
-    <div style="padding:12px 16px 4px"><div class="picker-label" style="padding:0;margin-bottom:8px">Change tile element (${CHANGE_COST} ✦)</div>
-    <div class="element-pick">${elBtns}</div></div>`;
+  const stage = _own.mode === 'swap' ? fanHTML('hf-own') : `<div class="hf-stage own-stage" id="own-stage"></div><div class="sf-count hf-count">${count}</div>`;
+  mc.innerHTML = `<div class="hf-wrap own-wrap"><div class="own-title">YOUR TILE</div>${stage}${acts}</div>`;
 
-  if (canSwap && myHand.length > 1) attachShopScrollListener('own-swap-scroll','own-swap-dot',myHand.length);
+  if (_own.mode === 'swap') {
+    fanMount(_fk('own'), 'hf-own', myHand, {
+      card: (m) => _hfCard(m, { dim: me.mana < (m.claimFee ?? m.cost) || !(m.canUse ?? true), ..._groundOpts(m, tile.element) }, _hfFee(m, me)),
+      onFront: (i) => openSwapDetail(i),
+      onFocus: (i) => _claimBgHint(myHand[i], tile.element),
+    });
+    _claimBg(tile.element, 'hf-own');
+    _claimBgHint(myHand[fanFocusIndex(_fk('own')) || 0], tile.element);
+    const c = document.getElementById('hf-own-count'); if (c) c.innerHTML += ` · ${st.name} returns to hand`;
+  } else if (st) {
+    _claimBg(viewEl, 'own-stage', viewEl !== tile.element ? ' · PREVIEW' : '');
+    const sg = document.getElementById('own-stage');
+    sg.insertAdjacentHTML('beforeend', `<div class="sf-card own-solo" onclick="openOwnStationedDetail()">${_hfCard(st, {})}</div>`);
+    if (_own.mode === 'el') {
+      sg.insertAdjacentHTML('beforeend', `<svg class="own-ringsvg"></svg>` + OWN_WHEEL.map(e =>
+        `<button class="own-wb${e === tile.element ? ' cur' : ''}${e === _own.pick ? ' on' : ''}" style="--c:${TYPE_COLOR[e]}" onclick="event.stopPropagation();_ownPickEl('${e}')"><span>${e}</span>${e === tile.element ? '<em>now</em>' : ''}</button>`).join(''));
+      document.getElementById('hf-tbg')?.classList.add('ring');
+    }
+    _claimBgHint(st, viewEl);
+    _ownLayout();
+    try { new ResizeObserver(() => { if (sg.isConnected) _ownLayout(); }).observe(sg); } catch (e) {}
+  }
 
   selectedIid = null;
-  _pickerBar(stationed && canSwap ? 'Heal, sacrifice, change element, or tap a card to <b>swap</b>' : 'Choose an action above',
-    `<button class="action-btn secondary" onclick="send('skip_own')">Leave</button>`);
+  const foot = (_own.mode === 'el' && _own.pick)
+    ? `<button class="action-btn primary hf-btn" onclick="doChangeElement('${_own.pick}')">Change to ${_own.pick} · ${CHANGE_COST}✦</button>`
+    : `<button class="action-btn secondary hf-btn" onclick="send('skip_own')">Leave</button>`;
+  _pickerBar('', foot);
+}
+function openOwnStationedDetail() {
+  const t = G.board[G.players[myIdx].position]; if (!t || !t.summon) return;
+  openDetailSheet([t.summon], 0, null, { title:'Stationed here', renderItem: m => _groundSlide(m, t.element) });
+}
+function _ownLayout() {
+  const sg = document.getElementById('own-stage'); if (!sg) return;
+  const W = sg.clientWidth, H = sg.clientHeight, F = HAND_FAN, B = CLAIM_BG;
+  const card = sg.querySelector('.own-solo'); if (!card) return;
+  const cw = Math.max(70, Math.min(F.cw, W * F.cwPct, (H - 16) / (268 / 184) / 1.06 / (OWN_BIG * 1.15))) * OWN_BIG;
+  card.style.setProperty('--sfz', cw / _SF_BASE_W);
+  card.style.transform = `translate(-50%,-50%) translateY(${B.by}px)`;
+  const ring = sg.querySelectorAll('.own-wb'); if (!ring.length) return;
+  const bW = W * B.bw, bH = H * B.bh, bs = Math.min(60, bW * 0.19), rx = Math.min(W / 2 - bs / 2 - 2, Math.max(bW / 2 - bs / 2 - 6, cw / 2 + bs / 2 + 2)), ry = bH / 2 - bs / 2 - 6, cx = W / 2, cy = H / 2 + B.by;
+  const cH = cw * 1.43, ryTB = Math.min(ry, cH / 2 + bs / 2 + 14);
+  const pts = OWN_WHEEL.map((e, i) => { const a = (-90 + i * 60) * Math.PI / 180; return [cx + rx * Math.cos(a), cy + ((i % 3) === 0 ? ryTB * Math.sin(a) : Math.sign(Math.sin(a)) * ryTB * OWN_SIDE)]; });
+  ring.forEach((b, i) => { b.style.width = b.style.height = bs + 'px'; b.style.left = (pts[i][0] - bs / 2) + 'px'; b.style.top = (pts[i][1] - bs / 2) + 'px'; });
+  const sv = sg.querySelector('.own-ringsvg'); sv.setAttribute('width', W); sv.setAttribute('height', H);
+  sv.innerHTML = OWN_WHEEL.map((e, i) => { const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % 6], dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, g = bs / 2 + 4;
+    const ax = x1 + ux * g, ay = y1 + uy * g, bx = x2 - ux * (g + 8), by = y2 - uy * (g + 8), c = TYPE_COLOR[e];
+    return `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${c}" stroke-width="2.5" opacity=".85"/><polygon points="${bx + ux * 8},${by + uy * 8} ${bx - uy * 5},${by + ux * 5} ${bx + uy * 5},${by - ux * 5}" fill="${c}"/>`; }).join('');
 }
 
 // v0.5.09: own-tile swap on the shared sheet
@@ -864,116 +935,98 @@ function _swapAction(m) {
 }
 function openSwapDetail(i) { const t = G.board[G.players[myIdx].position]; openDetailSheet(myHand, i, _swapAction, { title:'Swap Summon', renderItem: m => _groundSlide(m, t && t.element) }); }   // v0.5.44
 
-function doSacrificeTile() {
-  if (!confirm('Sacrifice this summon for +15✦? The tile will go neutral.')) return;
-  send('sacrifice_tile');
+function doSacrificeTile() {   // v0.6.07: two taps on the Own tile screen instead of confirm()
+  _ownTap('sac');
 }
 
 // ─── CHEST ───────────────────────────────────────────────────────────────────
+// v0.6.08: Treasure Chest redesign (shop-lab v1.7) — the reward large on the chest tile backdrop with gold rays;
+// Potion / Charm → "Choose a summon" → fan of your summons (hand + stationed) → one gold button.
+let _chest = { key:null, step:0 };
+const CHEST_ICON = { potion:'Potion', charm:'BattleCharm', warp:'Warp' };
+function _chestTargets(kind) {
+  const out = myHand.map(m => ({ m, where:'hand' }));
+  G.board.filter(t => t.ownerId === myIdx && t.summon).forEach(t => out.push({ m:t.summon, where:`Tile ${t.pos}`, tilePos:t.pos }));
+  return kind === 'potion' ? out.filter(o => o.m.hp < o.m.maxHp) : out.filter(o => !o.m.charm);
+}
+function _chestHealAmt(chest, m) {
+  const missing = m.maxHp - m.hp;
+  return chest.tier === 'Minor' ? Math.min(missing, (G.battleRules === 'v1') ? 15 : 30) : chest.tier === 'Major' ? Math.floor(missing * 0.5) : missing;
+}
+function _chestDo() {
+  const chest = G.pendingChest; if (!chest) return;
+  const list = _chestTargets(chest.kind), o = list[fanFocusIndex(_chest.key) || 0]; if (!o) return;
+  if (chest.kind === 'potion') { SFX.potion && SFX.potion(); send('chest_apply_potion', { iid: o.m.iid }); }
+  else { SFX.charm && SFX.charm(); send('chest_assign_charm', o.tilePos != null ? { tilePos: o.tilePos } : { iid: o.m.iid }); }
+}
+function _chestBtn() {
+  const chest = G.pendingChest, b = document.getElementById('chest-do'); if (!chest || !b) return;
+  const o = _chestTargets(chest.kind)[fanFocusIndex(_chest.key) || 0]; if (!o) return;
+  b.textContent = chest.kind === 'potion' ? `Heal ${o.m.name} · +${_chestHealAmt(chest, o.m)} HP` : `Charm ${o.m.name}`;
+}
 function renderChest() {
   const me = G.players[myIdx];
   const chest = G.pendingChest;
   if (!chest) return;
-
-  // Play chest reveal sound once when this screen first renders
-  if (!renderChest._played || renderChest._lastPhase !== G.phase) {
-    SFX.chest();
-    renderChest._played = true;
-    renderChest._lastPhase = G.phase;
-  }
+  if (!renderChest._played || renderChest._lastPhase !== G.phase) { SFX.chest(); renderChest._played = true; renderChest._lastPhase = G.phase; }
 
   updateStatusBar(true);
-  const needPicker = chest.kind === 'potion' || chest.kind === 'charm';
-  updateHandStrip(needPicker);
-  document.getElementById('main-content').classList.remove('no-hand');
+  updateHandStrip(false);
+  const mc = document.getElementById('main-content');
+  mc.classList.add('no-hand');
+  const k = _fk('chest'); if (_chest.key !== k) _chest = { key:k, step:0 };
 
-  const rarityColor = {Common:'#4f9153',Uncommon:'#9184d9',Rare:'#a97b40'}[chest.rarity] || '#888';
-  const titles = {potion:'Healing Potion',charm:'Battle Charm',warp:'Warp Portal','free_monster':'Free Summon'};
-  const descs = {
-    potion: `${chest.tier} Potion — ${chest.tier==='Minor'?'heal 15 HP flat':chest.tier==='Major'?'heal 50% of missing HP':'full heal!'}`,
-    charm: 'Assign to any summon — +25% damage on their next battle.',
-    warp: 'Warp to a random tile, or discard and stay put.',
-    free_monster: myHand.length >= 5 ? 'Hand full — reward lost!' : 'A free summon was added to your hand!',
-  };
+  const POTION_MANA = { Minor: 3, Major: 6, Full: 10 };
+  const convertMana = POTION_MANA[chest.tier] || 3;
+  const targets = (chest.kind === 'potion' || chest.kind === 'charm') ? _chestTargets(chest.kind) : [];
+  const handFull = chest.kind === 'free_monster' && !chest.summon;   // the server only snapshots the summon when it fit in the hand
+  if (!targets.length) _chest.step = 0;
 
-  // Picker for stationed summons (all tiles you own)
-  const stationedTiles = G.board.filter(t => t.ownerId === myIdx && t.summon);
+  const potionTxt = chest.tier === 'Minor' ? `Heal one summon +${(G.battleRules === 'v1') ? 15 : 30} HP` : chest.tier === 'Major' ? 'Heal one summon by half its missing HP' : 'Fully heal one summon';
+  const info = {
+    potion: [`${chest.tier} Potion`, targets.length ? potionTxt : `Everyone is at full HP · take +${convertMana}✦ instead`],
+    charm:  ['Battle Charm', targets.length ? "+25% damage on one summon's next strike" : 'No summon can take it'],
+    warp:   ['Warp', 'Jump to a random tile and resolve it, or stay put'],
+    free_monster: ['Free Summon', handFull ? 'Hand full · the reward is lost' : `${chest.summon ? chest.summon.name : 'A summon'} joins your hand`],
+  }[chest.kind] || [chest.kind, ''];
 
-  let pickerHtml = '';
-  if (chest.kind === 'potion') {
-    const POTION_MANA = { Minor: 3, Major: 6, Full: 10 };
-    const convertMana = POTION_MANA[chest.tier] || 3;
-    // Hurt monsters from hand AND stationed tiles (hp < maxHp only)
-    const hurtHand = myHand.filter(m => m.hp < m.maxHp);
-    const hurtStationed = stationedTiles.filter(t => t.summon.hp < t.summon.maxHp);
-    const makeHealCard = (m, id) => {
-      const missing = m.maxHp - m.hp;
-      return `<div style="display:flex;flex-direction:column;align-items:center;gap:5px">
-        ${renderCard(m, {size:'full', selected: selectedIid===id, showCost:false, onclick:`selectCard(${id})`})}
-        <div style="font-size:11px;font-weight:600;color:#b05050;font-variant-numeric:tabular-nums">−${missing} HP</div>
-      </div>`;
-    };
-    const cards = [
-      ...hurtHand.map(m => makeHealCard(m, m.iid)),
-      ...hurtStationed.map(t => makeHealCard(t.summon, t.summon.iid))
-    ].join('');
-    if (cards) {
-      pickerHtml = `<div class="picker-label">Choose a summon to heal</div><div class="picker-scroll"><div class="scroll-inner" style="padding-bottom:32px">${cards}</div></div>`;
-    } else {
-      pickerHtml = `<div style="padding:16px;text-align:center;font-size:13px;color:var(--text-dim);line-height:1.6">All your summons are at full health.<br>Convert this potion to <strong style="color:var(--gold-glow)">${convertMana}✦ mana</strong> instead?</div>`;
-    }
-  } else if (chest.kind === 'charm') {
-    const handCards = myHand.map(m => renderCard(m, {size:'full', selected: selectedIid===m.iid, showCost:false, onclick:`selectCard(${m.iid})`})).join('');
-    const stCards = stationedTiles.map(t => renderCard(t.summon, {size:'full', selected: selectedIid===t.pos, showCost:false, onclick:`selectCard(${t.pos})`})).join('');
-    pickerHtml = `<div class="picker-label">Assign charm to a summon</div><div class="picker-scroll"><div class="scroll-inner">${handCards}${stCards}</div></div>`;
+  const bg = `<div class="hf-tbg" id="hf-tbg" style="--tc:#c9a05a;width:${CLAIM_BG.bw*100}%;height:${CLAIM_BG.bh*100}%;--br:${CLAIM_BG.br};--sat:${CLAIM_BG.sat};--blur:${CLAIM_BG.blur};--fade:${CLAIM_BG.fade};--glow:${CLAIM_BG.glow}"><div class="art" style="background-image:url('${TILE_IMG.chest || ''}')"></div><div class="fade"></div><div class="hint"></div><div class="tl">CHEST</div></div>`;
+
+  if (_chest.step === 1) {
+    mc.innerHTML = `<div class="hf-wrap own-wrap"><div class="own-title">TREASURE CHEST</div>${fanHTML('hf-chest')}</div>`;
+    fanMount(_chest.key, 'hf-chest', targets.map(o => o.m), {
+      card: (m, i) => _hfCard(m, {}) + (chest.kind === 'potion'
+        ? `<span class="sf-badge short">−${m.maxHp - m.hp} HP</span>` : `<span class="sf-badge price">${targets[i].where}</span>`),
+      onFront: (i) => _chestDo(),
+      onFocus: () => _chestBtn(),
+    });
+    document.getElementById('hf-chest').insertAdjacentHTML('afterbegin', bg);
+    _pickerBar('', `<button class="action-btn secondary hf-btn" style="flex:0 0 auto;padding:0 16px" onclick="send('chest_skip')">${chest.kind === 'potion' ? `+${convertMana}✦` : 'Skip'}</button><button class="action-btn primary hf-btn" id="chest-do" onclick="_chestDo()"></button>`);
+    _chestBtn();
+    return;
   }
 
-  document.getElementById('main-content').innerHTML = `
-    <div class="resolve-banner chest">
-      <span class="resolve-icon">📦</span>
-      <div><div class="resolve-title">Treasure Chest!</div><div class="resolve-sub">You drew a reward.</div></div>
-    </div>
-    <div class="chest-reveal">
-      <div class="chest-icon-big">${chest.icon}</div>
-      <div style="font-size:11px;font-weight:600;color:${rarityColor};text-transform:uppercase;letter-spacing:.12em;font-family:'Cinzel',serif;margin-bottom:8px">${chest.rarity}</div>
-      <div class="chest-reward-title">${titles[chest.kind]||chest.kind}</div>
-      <div class="chest-reward-desc">${descs[chest.kind]||''}</div>
-      ${chest.kind === 'free_monster' && chest.summon ? `
-        <div style="display:flex;justify-content:center;padding-top:16px;">
-          ${renderCard(chest.summon, {size:'full', showCost:false})}
-        </div>` : ''}
-    </div>
-    ${pickerHtml}`;
+  const card = chest.kind === 'free_monster' && chest.summon
+    ? `<div class="ch-mon${handFull ? ' lost' : ''}">${renderCard(chest.summon, { size:'full', showCost:false })}</div>${handFull ? '<div class="ch-stamp">HAND FULL</div>' : ''}`
+    : handFull ? `<div class="ch-item lost"></div><div class="ch-stamp">HAND FULL</div>`
+    : `<div class="ch-item"><i class="ch-ico" style="--ico:url('/img/icons/${CHEST_ICON[chest.kind] || 'Potion'}.svg')"></i><b>${info[0]}</b><small>${info[1]}</small></div>`;
+  mc.innerHTML = `<div class="hf-wrap own-wrap"><div class="own-title">TREASURE CHEST</div>
+    <div class="hf-stage ch-stage" id="ch-stage">${bg}<div class="ch-rays"></div><div class="ch-rw">${card}</div></div>
+    <div class="sf-count hf-count"><b>${info[0]}</b> · ${info[1]}</div></div>`;
+  const st = document.getElementById('ch-stage');
+  const fit = () => { if (!st.isConnected) return; const W = st.clientWidth, H = st.clientHeight, rw = Math.min(W * 0.5, (H - 40) / 1.46, 210); st.style.setProperty('--rw', rw + 'px'); const mon = st.querySelector('.ch-mon'); if (mon) mon.style.setProperty('--sfz', rw / _SF_BASE_W); };
+  fit(); try { new ResizeObserver(fit).observe(st); } catch (e) {}
 
-  const ab = document.getElementById('action-bar');
-  ab.classList.add('visible');
-  if (chest.kind === 'potion') {
-    const POTION_MANA = { Minor: 3, Major: 6, Full: 10 };
-    const convertMana = POTION_MANA[chest.tier] || 3;
-    const hasHurt = myHand.some(m => m.hp < m.maxHp) || stationedTiles.some(t => t.summon.hp < t.summon.maxHp);
-    if (selectedIid !== null) {
-      ab.innerHTML = `<button class="action-btn secondary" onclick="send('chest_skip')">Convert (${convertMana}✦)</button>
-        <button class="action-btn primary" onclick="doApplyPotion()">Apply Potion</button>`;
-    } else if (hasHurt) {
-      ab.innerHTML = `<button class="action-btn secondary" onclick="send('chest_skip')">Convert (${convertMana}✦)</button>
-        <button class="action-btn primary" disabled style="opacity:.4">↑ Select a summon</button>`;
-    } else {
-      ab.innerHTML = `<button class="action-btn primary" style="width:100%" onclick="send('chest_skip')">Convert to ${convertMana}✦</button>`;
-    }
-  } else if (chest.kind === 'charm') {
-    if (selectedIid !== null) {
-      ab.innerHTML = `<button class="action-btn secondary" onclick="send('chest_skip')">Skip</button>
-        <button class="action-btn primary" onclick="doAssignCharm()">Assign Charm</button>`;
-    } else {
-      ab.innerHTML = `<button class="action-btn secondary" onclick="send('chest_skip')">Skip</button>
-        <button class="action-btn primary" disabled style="opacity:.4">Select Summon</button>`;
-    }
-  } else if (chest.kind === 'warp') {
-    ab.innerHTML = `<button class="action-btn secondary" onclick="send('chest_discard')">Discard</button>
-      <button class="action-btn primary" onclick="send('chest_warp')">Warp!</button>`;
-  } else {
-    ab.innerHTML = `<button class="action-btn primary" style="width:100%" onclick="send('chest_skip')">Continue</button>`;
-  }
+  let foot;
+  if (chest.kind === 'potion') foot = targets.length
+    ? `<button class="action-btn secondary hf-btn" style="flex:0 0 auto;padding:0 16px" onclick="send('chest_skip')">+${convertMana}✦</button><button class="action-btn primary hf-btn" onclick="_chest.step=1;renderChest()">Choose a summon</button>`
+    : `<button class="action-btn primary hf-btn" onclick="send('chest_skip')">Take +${convertMana}✦</button>`;
+  else if (chest.kind === 'charm') foot = targets.length
+    ? `<button class="action-btn secondary hf-btn" style="flex:0 0 auto;padding:0 16px" onclick="send('chest_skip')">Skip</button><button class="action-btn primary hf-btn" onclick="_chest.step=1;renderChest()">Choose a summon</button>`
+    : `<button class="action-btn primary hf-btn" onclick="send('chest_skip')">Continue</button>`;
+  else if (chest.kind === 'warp') foot = `<button class="action-btn secondary hf-btn" onclick="send('chest_discard')">Stay put</button><button class="action-btn primary hf-btn" onclick="send('chest_warp')">Warp</button>`;
+  else foot = `<button class="action-btn primary hf-btn" onclick="send('chest_skip')">Continue</button>`;
+  _pickerBar('', foot);
 }
 
 // ─── TEMPLE (v2, v0.5.69) ────────────────────────────────────────────────────
@@ -994,17 +1047,14 @@ function renderTemple() {
   if (!list.length) {
     document.getElementById('main-content').innerHTML = banner + `
       <div class="tp-empty">You have no summon the Temple will accept.<br><span>Rares, Support cards and Ascendants can't be offered.</span></div>`;
-    _pickerBar('', `<button class="action-btn gold-btn" onclick="doTempleLeave()">Leave Temple</button>`);
+    _pickerBar('', `<button class="action-btn secondary hf-btn" onclick="doTempleLeave()">Leave Temple</button>`);
     return;
   }
-  const cards = list.map((m, i) => renderCard(m, {size:'full', onclick:`openTempleOfferDetail(${i})`})).join('');
-  document.getElementById('main-content').innerHTML = banner + `
-    <div class="picker-label">${list.length} summon${list.length > 1 ? 's' : ''} you can offer</div>
-    <div class="picker-scroll" id="temple-offer-scroll"><div class="scroll-inner">${cards}</div></div>
-    ${scrollNavHTML('temple-offer-scroll','temple-off-dot',list.length)}`;
-  attachShopScrollListener('temple-offer-scroll','temple-off-dot',list.length);
-  _pickerBar('Tap a summon to see what it becomes',
-    `<button class="action-btn secondary" onclick="doTempleLeave()">Leave Temple</button>`);
+  document.getElementById('main-content').innerHTML = `<div class="hf-wrap">` + banner + `
+    <div class="picker-label hf-label">${list.length} summon${list.length > 1 ? 's' : ''} you can offer</div>
+    ${fanHTML('hf-temple')}</div>`;
+  fanMount(_fk('temple'), 'hf-temple', list, { card: (m) => _hfCard(m, {}), onFront: (i) => openTempleOfferDetail(i) });
+  _pickerBar('', `<button class="action-btn secondary hf-btn" onclick="doTempleLeave()">Leave Temple</button>`);
 }
 
 // ─── HEAL TILE ───────────────────────────────────────────────────────────────
@@ -1187,3 +1237,19 @@ function renderGameOver() {
 }
 
 // ─── Help overlay ────────────────────────────────────────────────────────────
+// ─── TWO-TAP RETREAT (v0.6.12, restored v0.6.14) ─────────────────────────────
+// First tap arms the button ("Sure? −8 ✦") for 3 s, the second retreats. During a Contest it reads "Back out".
+var _contestTurn = (typeof _contestTurn !== "undefined") ? _contestTurn : null;
+let _retreatArmed = 0;
+function _retreatLabel() {
+  const contest = (typeof _contestTurn !== 'undefined') && G && _contestTurn === G.turnCount;
+  return contest ? 'Back out (−8 ✦)' : 'Retreat (−8 ✦)';
+}
+function _retreatTap(btn) {
+  if (Date.now() - _retreatArmed < 3000) { _retreatArmed = 0; doRetreat(); return; }
+  _retreatArmed = Date.now();
+  if (btn) btn.textContent = 'Sure? −8 ✦';
+  setTimeout(() => {
+    if (Date.now() - _retreatArmed >= 2990) { _retreatArmed = 0; const b = document.getElementById('retreat-btn'); if (b) b.textContent = _retreatLabel(); }
+  }, 3000);
+}

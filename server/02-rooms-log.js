@@ -33,7 +33,7 @@ function freshGame(roomCode) {
     pendingWildCard: false,  // v1.0.110: set true when the player rolls doubles
     wcTable: null,           // v1.0.110: { seq, playerIdx, dice, pick, skipped } — drives the board's wild-card table
     skipSetup: false,        // v1.0.112: host lobby toggle — replace setup phase with Auto Setup
-    battleRules: 'v3',       // v1.0.178: host lobby toggle — 'v1' (subtract formula + dice tables) or 'v3' (stat-ratio dice). Saved games without it load as v1.
+    battleRules: 'v3',       // v1.0.178: host lobby toggle — 'v1' (subtract formula + dice tables) or 'v3' (stat-ratio dice). v1.0.211: v1 retired, always 'v3'.
     battleDice: true,        // v1.0.159: host lobby toggle — battle dice (black / white) instead of the flat +0 to 3 roll
     battleRoll: null,        // v1.0.159: { seq, attIdx, defIdx, iid, att:{b,w}|null, def:{b,w}|null, deadline } while the dice are being rolled
     autoSetupRunning: false, // v1.0.112: true while autoSetup() is placing (setup actions blocked)

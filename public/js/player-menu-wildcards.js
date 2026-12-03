@@ -19,6 +19,8 @@ function openGameMenu() {
     <div class="gm-title">Menu</div>
     <button class="gm-item" onclick="showAudioSettings()"><span class="gm-ico">🔊</span>Sound Settings</button>
     <button class="gm-item" onclick="closeGameMenu();toggleHelp()"><span class="gm-ico">?</span>How to Play</button>
+    ${desktopMode && window.SGDesktopTour ? `<button class="gm-item" onclick="closeGameMenu();SGDesktopTour.replay()"><span class="gm-ico">↩</span>Desktop Mode tour</button>` : ''}
+    ${soloCode && G && G.phase === 'lobby' ? `<button class="gm-item" onclick="closeGameMenu();cancelSolo()"><span class="gm-ico">↩</span>Cancel solo</button>` : ''}
     ${_canLeave() ? `<button class="gm-item danger" onclick="showLeaveConfirm()"><span class="gm-ico">🏳</span>Leave Game</button>` : ''}
     <button class="gm-item ghost" onclick="closeGameMenu()">Close</button>`;
   _showMenuWheel(true);
@@ -372,7 +374,7 @@ function renderWildCardReveal() {
   document.getElementById('main-content').classList.add('no-hand');
   document.getElementById('action-bar').classList.remove('visible');
   document.getElementById('main-content').innerHTML = `
-    <div class="wc-header" style="color:${ts.color}">🃏 Your ${ts.label} card</div>
+    <div class="wc-header" style="color:${ts.color}">🃏 Your ${ts.label} Card</div>
     <div class="wc-sub">${card.cost}✦ paid</div>
     <div class="wc-reveal-wrap">
       <div class="wc-scene wc-scene-lg wc-bought">
@@ -726,9 +728,12 @@ function doRetreat() {
 function doAttack() {
   if (!selectedIid) return;
   SFX.attack();
+  _attackPending = Date.now();   // v0.6.20: hide Retreat while the server opens the fight
   send('attack', { iid: selectedIid });
   selectedIid = null;
+  if (typeof render === 'function') render();
 }
+var _attackPending = 0;
 
 function doStalemateFight() {
   SFX.attack && SFX.attack();

@@ -1,4 +1,4 @@
-// board-render.js v0.8.10 (2026-11-28: type ±3, Strong / Weak wording) (v0.8.9 2026-11-28: real damage numbers with OVERKILL!) (v0.8.8 2026-11-28: version bump for Battle v3 tuning — type ±2 ATK, OVERKILL!) (v0.8.7 2026-11-28: lobby Battle Rules v1 / v3 toggle replaces Battle Dice On / Off) (v0.8.6 2026-11-27: lobby splash idle loop video) (v0.8.5 2026-11-26: perf — light redraw for token hops, player rows reused when unchanged, animated monster art kept alive across redraws) (v0.8.0 2026-11-21: board layout from board-layout-lab v2.9 — see CLAUDE_v2.md): split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
+// board-render.js v0.8.14 (2026-12-03: label only; tilepanel.css v1.3 pulse under mini cards) (v0.8.13 2026-12-03: Battle Rules lobby toggle removed — v3 locked in) (v0.8.12 2026-12-03: lobby Play Solo button) (v0.8.11 2026-11-30: version label only; Desktop Mode embed hides full screen + FPS) (v0.8.10 2026-11-28: type ±3, Strong / Weak wording) (v0.8.9 2026-11-28: real damage numbers with OVERKILL!) (v0.8.8 2026-11-28: version bump for Battle v3 tuning — type ±2 ATK, OVERKILL!) (v0.8.7 2026-11-28: lobby Battle Rules v1 / v3 toggle replaces Battle Dice On / Off) (v0.8.6 2026-11-27: lobby splash idle loop video) (v0.8.5 2026-11-26: perf — light redraw for token hops, player rows reused when unchanged, animated monster art kept alive across redraws) (v0.8.0 2026-11-21: board layout from board-layout-lab v2.9 — see CLAUDE_v2.md): split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
 // ─── Render entry ───────────────────────────────────────────────────────────────────────────
 let _tsExiting = false; // guard to prevent re-entry during exit animation
 let _tssKey = null, _tssH = null, _tssBusy = false, _tssBusyT = null;   // v0.6.92: centre-stage turn summary (board-summary.js)
@@ -709,7 +709,7 @@ const SET_NAMES = {A:'The Cabal',B:'The Warpack',C:'The Order',D:'The Arcane Wat
   brand.className = 'lobby-brand';
   brand.innerHTML = `
     <img class="lobby-brand-logo" src="/img/logos/logo-main.webp" alt="Summoner's Gambit">
-    <div class="lobby-brand-sub"><button class="about-inline-btn" onclick="openAboutModal(true)">About</button> &nbsp;·&nbsp; Host View &nbsp;·&nbsp; Lobby &nbsp;·&nbsp; v0.8.10 &nbsp;·&nbsp; srv ${G.serverVersion||'?'} &nbsp;·&nbsp; player v0.5.88</div>`;  // v0.6.31: Sound Settings moved to the bottom-left row
+    <div class="lobby-brand-sub"><button class="about-inline-btn" onclick="openAboutModal(true)">About</button> &nbsp;·&nbsp; Host View &nbsp;·&nbsp; Lobby &nbsp;·&nbsp; v0.8.14 &nbsp;·&nbsp; srv ${G.serverVersion||'?'} &nbsp;·&nbsp; player v0.6.17</div>`;  // v0.6.31: Sound Settings moved to the bottom-left row
   splash.appendChild(brand);
 
   // ── Two panels
@@ -812,6 +812,20 @@ const SET_NAMES = {A:'The Cabal',B:'The Warpack',C:'The Order',D:'The Arcane Wat
   newsSlot.style.cssText = 'width:100%;display:flex;justify-content:center;margin-top:auto;padding-top:12px;';
   rightPanel.appendChild(newsSlot);
 
+  // v0.8.12: Play Solo — this tab becomes the player's Desktop Mode, with this board (as host) in the right panel.
+  // Host screen only: not on spectators, not on the board embedded in that Desktop Mode.
+  if (!isSpectator && !isEmbed && G.roomCode) {
+    const soloRow = document.createElement('div');
+    soloRow.style.cssText = 'width:100%;display:flex;justify-content:flex-end;padding-top:10px;';
+    const soloBtn = document.createElement('button');
+    soloBtn.className = 'lobby-solo-btn'; soloBtn.id = 'lobby-solo-btn';
+    soloBtn.textContent = '▶ Play Solo';
+    soloBtn.title = 'Play from this screen: your controls on the left, this board on the right';
+    soloBtn.onclick = () => { location.href = '/player?solo=' + encodeURIComponent(G.roomCode); };
+    soloRow.appendChild(soloBtn);
+    rightPanel.appendChild(soloRow);
+  }
+
   panels.appendChild(rightPanel);
   splash.appendChild(panels);
 
@@ -908,22 +922,7 @@ const SET_NAMES = {A:'The Cabal',B:'The Warpack',C:'The Order',D:'The Arcane Wat
     optRow.style.cssText = 'display:flex;justify-content:center;align-items:flex-start;gap:48px;width:100%;max-width:960px;margin-top:8px;';
     rlWrap.style.cssText = 'width:auto;margin-top:0;'; ssWrap.style.cssText = 'width:auto;margin-top:0;';
     optRow.appendChild(rlWrap); optRow.appendChild(ssWrap);
-    // v0.8.7: Battle Rules toggle (host only; server v1.0.178 holds G.battleRules, v3 by default). Both use the battle dice.
-    const bdWrap = document.createElement('div');
-    bdWrap.className = 'round-limit-wrap'; bdWrap.style.cssText = 'width:auto;margin-top:0;';
-    const brV3 = G.battleRules !== 'v1';
-    bdWrap.innerHTML = `<div class="round-limit-lbl">Battle Rules</div>
-      <div class="round-limit-btns">
-        <button class="round-limit-btn${brV3?' selected':''}" data-br="v3" title="New: damage = 50 × (ATK × black die) ÷ (DEF × white die). Strong matchup +3 ATK / Weak matchup −3 ATK.">v3</button>
-        <button class="round-limit-btn${!brV3?' selected':''}" data-br="v1" title="Old: damage = ATK minus DEF, then the dice tables">v1</button>
-      </div>`;
-    bdWrap.querySelectorAll('.round-limit-btn').forEach(btn => {
-      btn.onclick = () => {
-        bdWrap.querySelectorAll('.round-limit-btn').forEach(b => b.classList.toggle('selected', b === btn));
-        send('set_battle_rules', { rules: btn.dataset.br });
-      };
-    });
-    optRow.appendChild(bdWrap);
+    // v0.8.13: Battle Rules toggle removed — Battle v3 is locked in (server v1.0.211).
     if (G.players.some(pl => pl.isBot)) { bsWrap.style.cssText = 'width:auto;margin-top:0;'; optRow.appendChild(bsWrap); }
     // v0.6.61: options sit in the Sound Settings / Ko-fi row (between them) — one row less under the panels
     optRow.style.cssText = 'display:flex;justify-content:center;align-items:flex-start;gap:40px;width:auto;margin:0;';
@@ -1040,7 +1039,7 @@ function renderGame(app){
   tb.innerHTML = `
     <div class="logo">⚔️</div>
     <div class="room-block">
-      <span class="room-lbl">Board <span style="color:var(--text-mute);font-size:8px;letter-spacing:.1em;">· v0.8.10</span> <span style="color:var(--text-mute);font-size:8px;letter-spacing:.05em;">srv ${G.serverVersion||'?'}</span></span>
+      <span class="room-lbl">Board <span style="color:var(--text-mute);font-size:8px;letter-spacing:.1em;">· v0.8.14</span> <span style="color:var(--text-mute);font-size:8px;letter-spacing:.05em;">srv ${G.serverVersion||'?'}</span></span>
       <span class="room-code" style="color:var(--accent-lit);">${G.roomCode || '????'}</span>
     </div>
     <div class="tb-title">Summoners Gambit</div><!-- v0.8.0: title centred over the board; name / phase / round / Last Roll moved or removed -->

@@ -57,19 +57,21 @@ function _onBattleWin(m, ctx) {
   }
   if (m.id === 'void_reaper' && ad) {                  // Void Hunger
     ad.voidHungerBonus = (ad.voidHungerBonus || 0) + 2;
-    log(`👁️ Void Hunger: Void Reaper ATK stack +2 on ${ctx} win (total bonus: +${ad.voidHungerBonus})`);
-    fx(side, 'Void Hunger', `+2 ATK permanently (total +${ad.voidHungerBonus})`, '+2 ATK', 'good');
+    const _vh = _stk(2), _vhT = _stk(ad.voidHungerBonus);   // v1.0.211: show the real v3 amount (stacks ×0.25)
+    log(`👁️ Void Hunger: Void Reaper ATK stack +${_vh} on ${ctx} win (total bonus: +${_vhT})`);
+    fx(side, 'Void Hunger', `+${_vh} ATK permanently (total +${_vhT})`, `+${_vh} ATK`, 'good');
   }
   if (m.id === 'sorcerer' && ad) {                     // Arcane Ascent
     ad.sorcererAtkBonus = (ad.sorcererAtkBonus || 0) + 1;
     ad.sorcererGenBonus = (ad.sorcererGenBonus || 0) + 1;
-    log(`✨ Arcane Ascent: Sorcerer permanently gains +1 ATK +1 Gen on ${ctx} win (total: +${ad.sorcererAtkBonus} ATK, +${ad.sorcererGenBonus} Gen)`);
-    fx(side, 'Arcane Ascent', `+1 ATK and +1 Gen permanently (total +${ad.sorcererAtkBonus})`, '+1/+1', 'good');
+    const _aa = _stk(1), _aaT = _stk(ad.sorcererAtkBonus);   // v1.0.211: real v3 ATK (stacks ×0.25); Gen stays +1
+    log(`✨ Arcane Ascent: Sorcerer permanently gains +${_aa} ATK +1 Gen on ${ctx} win (total: +${_aaT} ATK, +${ad.sorcererGenBonus} Gen)`);
+    fx(side, 'Arcane Ascent', `+${_aa} ATK and +1 Gen permanently (total +${_aaT})`, `+${_aa}/+1`, 'good');
   }
   if (m.id === 'razorclaw' && ad) {                    // Apex Predator
     ad.apexPredatorBattleWins = (ad.apexPredatorBattleWins || 0) + 1;
     log(`🦁 Apex Predator: Razorclaw battle wins: ${ad.apexPredatorBattleWins}`);
-    fx(side, 'Apex Predator', `+1 ATK per win (${ad.apexPredatorBattleWins} wins)`, '+1 ATK', 'good');
+    fx(side, 'Apex Predator', `+${_stk(1)} ATK per win (${ad.apexPredatorBattleWins} wins)`, `+${_stk(1)} ATK`, 'good');
   }
 }
 
@@ -77,8 +79,8 @@ function _onBattleWin(m, ctx) {
 function _onSurvive(m, ctx, side) {
   if (m.id === 'cursed_revenant' && m.abilityData) {   // Undead Resilience
     m.abilityData.cursedRevenantSurvivals = (m.abilityData.cursedRevenantSurvivals || 0) + 1;
-    log(`💀 Undead Resilience: Cursed Revenant survives ${ctx} — +2 DEF (survivals: ${m.abilityData.cursedRevenantSurvivals})`);
-    fx(side, 'Undead Resilience', `Survived: +2 DEF permanently (${m.abilityData.cursedRevenantSurvivals} survivals)`, '+2 DEF', 'good');
+    log(`💀 Undead Resilience: Cursed Revenant survives ${ctx} — +${_stk(2)} DEF (survivals: ${m.abilityData.cursedRevenantSurvivals})`);
+    fx(side, 'Undead Resilience', `Survived: +${_stk(2)} DEF permanently (${m.abilityData.cursedRevenantSurvivals} survivals)`, `+${_stk(2)} DEF`, 'good');
   }
   if (m.id === 'iron_hide') {                          // Hardened Shell
     m.maxHp += BV(3, 8); m.hp += BV(3, 8);
@@ -316,3 +318,6 @@ function _battleDiceStart(seq) {
       finally { _battleDice = null; }
       if (G.phase === 'resolve:battle') broadcast();   // the fight could not start (summon gone): the attacker picks again
 }
+
+// v1.0.211: a per-monster stack as players actually get it (v3 scales stacks by V3_STACK_SCALE)
+function _stk(n) { return +((n || 0) * V3_STACK_SCALE).toFixed(2); }
