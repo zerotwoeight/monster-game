@@ -169,7 +169,7 @@ function updateHandStrip(show = true, mode = null) {
   // v0.6.16: held hand (shop-lab v1.8 option A) — mini art in an overlapping row with a gentle arc; every card always fits
   const html = `<div class="hh-row" id="hh-row">${myHand.map((m, i) => {
     const o = mode && mode.opts ? mode.opts(m) : {};
-    const cls = ['hh-card', o.typeAdvantage ? 'home' : '', o.typeWeak ? 'weak' : '', (o.dim || m.canUse === false) ? 'dim' : ''].join(' ');
+    const cls = ['hh-card', o.typeAdvantage ? 'home' : '', o.typeWeak ? 'weak' : '', (o.dim || m.canUse === false) ? 'dim' : '', o.best ? 'best' : ''].join(' ');   // v0.6.25: best = setup hint pick
     const tap = mode ? `${mode.tap}(${i})` : `showCardDetail(${m.iid})`;
     const hpPct = m.maxHp ? Math.max(0, Math.min(100, Math.round(m.hp / m.maxHp * 100))) : 100;
     return `<div class="${cls}" onclick="${tap}" style="--c:${TYPE_COLOR[m.type] || '#8a8aa0'}"><img src="${monsterMiniSrc(m.id)}" alt="" onerror="this.style.visibility='hidden'">${hpPct < 100 ? `<div class="hh-hp"><i style="width:${hpPct}%"></i></div>` : ''}<div class="hh-band"></div></div>`;
@@ -475,6 +475,9 @@ function _dsLayout(animate = true, dragPx = 0) {
 function _dsUpdateChrome() {
   if (!_ds) return;
   const n = _ds.items.length, i = _ds.idx, m = _ds.items[i];
+  // v0.6.22: only the card in view plays its loop; the others stay on their frame-1 still
+  document.querySelectorAll('#ds-track .ds-slide').forEach((sl, k) =>
+    sl.querySelectorAll('.mc-art img[data-mid]').forEach(img => sgArtAnim(img, k === i)));
   const cnt = document.getElementById('ds-count');
   if (cnt) cnt.textContent = n > 1 ? `${i + 1} / ${n}` : '';
   const title = document.getElementById('ds-title');
@@ -591,12 +594,16 @@ function closeCardDetail() {
 // ─── SHOP DETAIL CONTEXTS (v0.5.06) ─────────────────────────────────────────
 function _sellValue(m) { return Math.round(m.cost * (m.hp / m.maxHp)); }
 
+// v0.6.27: a spend you choose must leave at least 1✦ (server canSpend, v1.0.229). Free is always fine.
+function canSpend(cost) { const me = G.players[myIdx]; return cost <= 0 || (me && me.mana > cost); }
+function shortBy(cost)  { const me = G.players[myIdx]; return cost <= 0 || !me ? 0 : Math.max(0, cost + 1 - me.mana); }
+
 function _shopBuyAction(m) {
   const me = G.players[myIdx];
   const price = m.price ?? m.cost;   // v0.5.60: Levy / Bargain / Patronage
   const label = price === m.cost ? `Buy · ${price} ✦` : `Buy · ${price} ✦ (was ${m.cost})`;
   if (myHand.length >= 5) return { label, kind:'primary', disabled:true, reason:'Hand full (5/5) — sell a summon first' };
-  if (me.mana < price)  return { label, kind:'primary', disabled:true, reason:`Need ${price - me.mana} more ✦ (you have ${me.mana})` };
+  if (!canSpend(price)) return { label, kind:'primary', disabled:true, reason:`Need ${shortBy(price)} more ✦ (keep 1✦ · you have ${me.mana})` };
   return { label, kind:'primary', run: (mm) => { selectedIid = mm.iid; doBuy(); } };
 }
 

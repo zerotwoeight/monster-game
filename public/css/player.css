@@ -971,3 +971,11 @@ html.reduced-fx .ch-rays,.fx-reduced .ch-rays{animation:none}
 #action-bar .sf-skip{flex:0 0 34%}
 #action-bar .sf-buy{flex:1}
 #action-bar .sf-buy:disabled{opacity:.45;filter:grayscale(.5);cursor:default}
+
+/* v0.6.21: battle quick Attack beside Retreat */
+#action-bar .bt-retreat{flex:0 0 36%;font-size:12px;padding:0 6px}
+#action-bar .bt-attack{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* v0.6.25: setup hint — the best summon for the open tile pulses gold */
+.hh-card.best{animation:shPulse 1.6s ease-in-out infinite;z-index:2}
+@media (prefers-reduced-motion: reduce){.hh-card.best{animation:none;box-shadow:0 0 0 2px #c9a05a,0 0 14px rgba(201,160,90,.7)}}

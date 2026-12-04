@@ -628,7 +628,7 @@ const handlers = {
     const offer = G.shopOffers.find(o => o.iid === data.iid);
     if (!offer) return sendError(ws, 'Invalid offer');
     const price = shopPrice(p, offer);   // v1.0.150
-    if (p.mana < price) return sendError(ws, 'Not enough Mana');
+    if (!canSpend(p, price)) return sendError(ws, 'Not enough Mana (keep 1✦)');   // v1.0.229
     p.mana -= price;
     const m = makeSummon(offer.id);
     p.hand.push(m);
@@ -764,7 +764,7 @@ const handlers = {
     if (!canUseSpecial(G.currentPlayer, m)) return sendError(ws, 'Special condition not met');
     if (tile.summonInstance) return sendError(ws, 'A wild monster holds this tile — fight it');   // v1.0.152
     const fee = claimFee(m);   // v1.0.153: deploy fee, not buy price
-    if (p.mana < fee) return sendError(ws, 'Not enough Mana');
+    if (!canSpend(p, fee)) return sendError(ws, 'Not enough Mana (keep 1✦)');   // v1.0.229
     p.mana -= fee;
     const mIdx = p.hand.indexOf(m);
     p.hand.splice(mIdx, 1);
@@ -1036,7 +1036,7 @@ const handlers = {
     if (!canUseSpecial(G.currentPlayer, newM)) return sendError(ws, 'Special condition not met');
     // Cost to deploy new summon
     const fee = claimFee(newM);   // v1.0.153: deploy fee, not buy price
-    if (p.mana < fee) return sendError(ws, 'Not enough Mana');
+    if (!canSpend(p, fee)) return sendError(ws, 'Not enough Mana (keep 1✦)');   // v1.0.229
     p.mana -= fee;
     const idx = p.hand.indexOf(newM);
     p.hand.splice(idx, 1);
@@ -1056,7 +1056,7 @@ const handlers = {
     const m = tile.summonInstance;
     if (!m) return sendError(ws, 'No summon to heal');
     if (m.hp >= m.maxHp) return sendError(ws, 'Already at full HP');
-    if (p.mana < 5) return sendError(ws, 'Need 5✦ to heal');
+    if (!canSpend(p, 5)) return sendError(ws, 'Need 6✦ to heal (keep 1✦)');   // v1.0.229
     const healed = Math.min(BV(20, 40), m.maxHp - m.hp);
     p.mana -= 5;
     m.hp += healed;
@@ -1086,7 +1086,7 @@ const handlers = {
   change_element(ws, conn, data) {
     if (!guardTurn(ws, conn, ['resolve:own'])) return;
     const p = G.players[G.currentPlayer];
-    if (p.mana < CHANGE_ELEMENT_COST) return sendError(ws, `Need ${CHANGE_ELEMENT_COST}✦`);
+    if (!canSpend(p, CHANGE_ELEMENT_COST)) return sendError(ws, `Need ${CHANGE_ELEMENT_COST + 1}✦ (keep 1✦)`);   // v1.0.229
     if (!TYPES.includes(data.element)) return sendError(ws, 'Invalid element');
     const tile = G.board[p.position];
     const old = tile.element;
@@ -1113,7 +1113,7 @@ const handlers = {
     const m = p.hand.find(h => h.iid === data.iid);
     if (!m) return sendError(ws, 'Summon not in hand');
     if (!templeCanOffer(m)) return sendError(ws, "The Temple won't accept that summon");
-    if (p.mana < TEMPLE_COST) return sendError(ws, 'Not enough Mana');
+    if (!canSpend(p, TEMPLE_COST)) return sendError(ws, 'Not enough Mana (keep 1✦)');   // v1.0.229
     const asc = templeAscendantFor(m);
     p.mana -= TEMPLE_COST;
     p.hand.splice(p.hand.indexOf(m), 1);
@@ -1158,7 +1158,7 @@ const handlers = {
     const p = G.players[G.currentPlayer];
     const SHRINE_COST = 10;
     const SHRINE_HEAL = BV(10, 25);
-    if (p.mana < SHRINE_COST) return sendError(ws, 'Not enough Mana (need 10 ✦)');
+    if (!canSpend(p, SHRINE_COST)) return sendError(ws, 'Not enough Mana (need 11 ✦, keep 1✦)');   // v1.0.229
     p.mana -= SHRINE_COST;
     let healed = 0;
     // Heal all stationed monsters on owned tiles
@@ -1211,7 +1211,7 @@ const handlers = {
     else                              healed = missing;
     m.hp += healed;
     p.healCount++;
-    log(`🧪 ${chest.tier} Potion healed ${m.name} for ${healed} HP`);
+    log(`\uE008 ${chest.tier} Potion healed ${m.name} for ${healed} HP`);
     G.pendingChest = null;
     advanceTurn();
   },
@@ -1242,7 +1242,7 @@ const handlers = {
     const eligible = G.board.filter(t => t.kind === 'element');
     const dest = eligible[rand(0, eligible.length - 1)];
     G.players[G.currentPlayer].position = dest.pos;
-    log(`🌀 ${G.players[G.currentPlayer].name} warped to tile ${dest.pos} (${dest.element})`);
+    log(`\uE009 ${G.players[G.currentPlayer].name} warped to tile ${dest.pos} (${dest.element})`);
     // Resolve the landing
     resolveRoll_fromPos(G.currentPlayer, dest.pos);
   },
@@ -1263,7 +1263,7 @@ const handlers = {
       const bonus = POTION_MANA[chest.tier] || 3;
       p.mana += bonus;
       if (p.totalManaEarned != null) p.totalManaEarned += bonus;   // v1.0.144
-      log(`🧪 ${p.name} converted ${chest.tier} Potion for ${bonus}✦`);
+      log(`\uE008 ${p.name} converted ${chest.tier} Potion for ${bonus}✦`);
     }
     G.pendingChest = null;
     advanceTurn();
@@ -1289,7 +1289,7 @@ const handlers = {
     if (!drawn) return sendError(ws, 'No wild cards drawn');
     const card = drawn[tier];
     if (!card || (cardId && card.id !== cardId)) return sendError(ws, 'Invalid card selection');
-    if (p.mana < card.cost) return sendError(ws, 'Not enough Mana');
+    if (!canSpend(p, card.cost)) return sendError(ws, 'Not enough Mana (keep 1✦)');   // v1.0.229
 
     p.mana -= card.cost;
     G.wcBackDrawn = G.wildCardDrawn;   // v1.0.147: kept so the player can back out (wildcard_back)

@@ -271,7 +271,7 @@ function renderSanctionWatch(mode) {
   document.getElementById('action-bar').classList.remove('visible');
   const r = sx.result || {};
   let face = own ? 'img/omens/omen-back-wheel.webp' : 'img/omens/omen-back-omen.webp';
-  if (mode === 'choose' && t && t.summon && t.summon.id) face = monsterCardSrc(t.summon.id);
+  if (mode === 'choose' && t && t.summon && t.summon.id) face = monsterStillSrc(t.summon.id);   // v0.6.22: frame-1 still
   const line = mode === 'choose' ? 'Your card is turning over…' : r.kind === 'wheel' ? 'The Wheel is turning…' : 'Revealing your choice…';
   // reveal: flip at the moment the board's card turns face-up
   let flipIn = -1;
@@ -488,8 +488,8 @@ function _sfBtn() {
   if (!m) { b.disabled = true; b.textContent = _sf.tab === 'buy' ? 'Buy' : 'Sell'; return; }
   if (_sf.tab === 'buy') {
     const p = m.price ?? m.cost;
-    b.disabled = myHand.length >= 5 || p > me.mana;
-    b.textContent = myHand.length >= 5 ? 'Hand full' : p > me.mana ? `Short ${p - me.mana}✦` : `Buy · ${p}✦`;
+    b.disabled = myHand.length >= 5 || !canSpend(p);
+    b.textContent = myHand.length >= 5 ? 'Hand full' : !canSpend(p) ? `Short ${shortBy(p)}✦` : `Buy · ${p}✦`;
   } else { b.disabled = false; b.textContent = `Sell · +${_sellValue(m)}✦`; }
 }
 function _sfQuickAct() {
@@ -517,7 +517,7 @@ function _sfBuild() {
     if (!buy) badge = `<span class="sf-badge refund">+${_sellValue(m)}✦</span>`;
     else {
       const p = priceOf(m);
-      if (p > me.mana) badge = `<span class="sf-badge short">short ${p - me.mana}✦</span>`;
+      if (!canSpend(p)) badge = `<span class="sf-badge short">short ${shortBy(p)}✦</span>`;
       else badge = `<span class="sf-badge price">${p !== m.cost ? `<s>${m.cost}</s>` : ''}${p}✦</span>`;
     }
     const dim = buy && (priceOf(m) > me.mana || full);
@@ -564,11 +564,8 @@ function _sfLayout(instant) {
     c.style.opacity = r && !front && Math.abs(d) > 1 ? 0 : 1;
     c.classList.toggle('front', front);
     // only the front card animates — the rest show the still PNG
-    const m = list[i], img = c.querySelector('.mc-art img');
-    if (m && m.id && img) {
-      const want = front ? monsterAnimSrc(m.id) : monsterCardSrc(m.id);
-      if (!img.src.endsWith(want)) { img.onerror = front ? function () { this.onerror = null; this.src = monsterCardSrc(m.id); } : null; img.src = want; }
-    }
+    // v0.6.22: every card shows its frame-1 still; only the front card starts its loop (after the swipe settles)
+    sgArtAnim(c.querySelector('.mc-art img[data-mid]'), front);
   });
   const m = list[f];
   const cnt = document.getElementById('sf-count');
@@ -656,11 +653,8 @@ function _fanLayout(stageId, instant) {
     c.style.filter = front ? 'none' : `brightness(${F.dim})`;
     c.style.opacity = r && !front && Math.abs(d) > 1 ? 0 : 1;
     c.classList.toggle('front', front);
-    const m = items[i], img = c.querySelector('.mc-art img');
-    if (m && m.id && img) {
-      const want = front ? monsterAnimSrc(m.id) : monsterCardSrc(m.id);
-      if (!img.src.endsWith(want)) { img.onerror = front ? function () { this.onerror = null; this.src = monsterCardSrc(m.id); } : null; img.src = want; }
-    }
+    // v0.6.22: every card shows its frame-1 still; only the front card starts its loop (after the swipe settles)
+    sgArtAnim(c.querySelector('.mc-art img[data-mid]'), front);
   });
   const cnt = document.getElementById(stageId + '-count');
   const m = items[f];
@@ -1074,21 +1068,36 @@ function renderStalemate() {
     : defOwner ? `<b style="color:${defOwner.color}">${defOwner.name}'s</b> <b>${nm}</b> holds this tile · fight for it or move on`
                : `A wild <b>${nm}</b> holds this tile · fight for it or move on`;
 
+  // v0.6.26: only rebuild when something on screen changes — every game update used to rebuild the card,
+  // so the art blinked a second after the screen opened
+  const key = [sd.tilePos ?? me.position, defM && defM.id, defM && defM.hp, defM && defM.maxHp, tile && tile.element, tile && tile.ownerId, hasHand, !!sd.wasStalemate].join('|');
+  const old = document.getElementById('own-stage');
+  if (old && old.isConnected && old.dataset.ck === key) { _contestBar(hasHand); return; }
+
   document.getElementById('main-content').innerHTML = `
     <div class="hf-wrap own-wrap">
       <div class="own-title">CONTEST</div>
       <div class="hf-stage own-stage" id="own-stage"></div>
       <div class="sf-count hf-count">${line}</div>
     </div>`;
+  const sg = document.getElementById('own-stage');
+  sg.dataset.ck = key;
   if (tile && defM) {
     _claimBg(tile.element, 'own-stage');
-    const sg = document.getElementById('own-stage');
     sg.insertAdjacentHTML('beforeend', `<div class="sf-card own-solo" onclick="_contestDetail()">${_hfCard(defM, {})}</div>`);
     _claimBgHint(defM, tile.element);
-    _ownLayout();
-    try { new ResizeObserver(() => { if (sg.isConnected) _ownLayout(); }).observe(sg); } catch (e) {}
+    // v0.6.26: lay out once the hand strip / action bar have settled; ignore tiny size changes (no shrink-and-regrow)
+    let lastW = 0, lastH = 0;
+    const lay = () => { if (!sg.isConnected) return; const w = sg.clientWidth, h = sg.clientHeight;
+      if (Math.abs(w - lastW) < 4 && Math.abs(h - lastH) < 4) return; lastW = w; lastH = h; _ownLayout(); };
+    _ownLayout(); requestAnimationFrame(lay);
+    try { new ResizeObserver(lay).observe(sg); } catch (e) {}
+    // v0.6.26: the defending summon plays its loop over its frame-1 still
+    sgArtAnim(sg.querySelector('.own-solo .mc-art img[data-mid]'), true, 0);
   }
-
+  _contestBar(hasHand);
+}
+function _contestBar(hasHand) {
   const ab = document.getElementById('action-bar');
   ab.classList.add('visible');
   ab.innerHTML = hasHand

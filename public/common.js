@@ -1,4 +1,5 @@
-// Summoner's Gambit — shared client helpers (common.js v0.1.2)
+// Summoner's Gambit — shared client helpers (common.js v0.1.3)
+// v0.1.3: monsterStillSrc() + sgArtAnim(); summonImg() returns frame-1 stills when window.SG_STILL_ART is set (phone)
 // v0.1.2: SX_TIMING — Sanction reveal beats shared by the board animation and the phone
 // Loaded by board.html AND player.html before their inline scripts.
 // Anything here must be IDENTICAL for both views — page-specific variants stay in the page.
@@ -45,10 +46,37 @@ function getHitAnim(monster) {
 function monsterAnimSrc(id){ return `/img/monsters/anim/monster-${id}.webp`; }
 function monsterCardSrc(id){ return `/img/monsters/card/monster-${id}.png`; }
 function monsterMiniSrc(id){ return `/img/monsters/mini/monster-${id}-mini.png`; }
+// v0.1.3: frame 1 of each loop as a small still (img/monsters/still/, ~30 KB). Same framing as the loop, so starting
+// the loop over it doesn't jump. Pages that set window.SG_STILL_ART (the phone) get stills from summonImg and start
+// loops only where they want them with sgArtAnim(); the board doesn't set it and keeps its loops.
+function monsterStillSrc(id){ return `/img/monsters/still/monster-${id}.webp`; }
 function summonImg(id,suffix=''){
   const st='width:100%;height:100%;object-fit:cover;display:block;';
   if (suffix==='-mini') return `<img src="${monsterMiniSrc(id)}" style="${st}" onerror="this.style.display='none'" alt="">`;
+  if (window.SG_STILL_ART) return `<img src="${monsterStillSrc(id)}" data-mid="${id}" style="${st}" onerror="this.src='${monsterCardSrc(id)}';this.onerror=function(){this.style.display='none'}" alt="">`;
   return `<img src="${monsterAnimSrc(id)}" style="${st}" onerror="this.src='${monsterCardSrc(id)}';this.onerror=function(){this.style.display='none'}" alt="">`;
+}
+
+// v0.1.3: start (on) or stop the loop over a still <img data-mid>. The loop loads in a second <img> on top and only
+// fades in once its first frame is decoded, so the card never blanks. delay (ms, default 250) lets quick swipes pass
+// without loading anything.
+function sgArtAnim(img, on, delay) {
+  if (!img || !img.dataset || !img.dataset.mid) return;
+  const box = img.parentElement; if (!box) return;
+  clearTimeout(img._sgT);
+  const cur = box.querySelector(':scope > img.sg-anim');
+  if (!on) { if (cur) cur.remove(); return; }
+  if (cur) return;
+  img._sgT = setTimeout(() => {
+    if (!img.isConnected || box.querySelector(':scope > img.sg-anim')) return;
+    const a = new Image();
+    a.className = 'sg-anim'; a.alt = '';
+    a.style.cssText = img.style.cssText + ';position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .2s;pointer-events:none;';
+    a.onload = () => { (a.decode ? a.decode() : Promise.resolve()).catch(() => {}).then(() => { a.style.opacity = 1; }); };
+    a.onerror = () => a.remove();
+    if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
+    box.appendChild(a); a.src = monsterAnimSrc(img.dataset.mid);
+  }, delay == null ? 250 : delay);
 }
 
 // ── v0.1.1: HTML-escape for server/player-supplied text (names, effect lines) ──

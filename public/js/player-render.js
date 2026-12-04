@@ -211,7 +211,7 @@ function renderJoin() {
   document.getElementById('main-content').innerHTML = `
     <div class="join-logo">
       <img class="join-logo-art" src="/img/logos/logo-main.webp" alt="Summoner's Gambit">
-      <div class="join-logo-sub">Player Controller &nbsp;·&nbsp; v0.6.20</div>
+      <div class="join-logo-sub">Player Controller &nbsp;·&nbsp; v0.6.28</div>
     </div>
     <div id="sg-news-pill" style="display:flex;justify-content:center"></div>
 
@@ -359,7 +359,7 @@ function renderLobby() {
       <div style="font-size:32px;margin-bottom:12px">🏰</div>
       <div style="font-family:'Cinzel',serif;font-size:18px;font-weight:700;letter-spacing:.15em;color:var(--text);margin-bottom:4px">LOBBY</div>
       <div style="font-size:12px;color:var(--text-mute)">${soloCode ? 'Solo · add bots and press Start Game on the board' : 'Waiting for host to start…'}</div>
-      <div style="font-size:10px;color:var(--text-mute);margin-top:6px;opacity:.5;letter-spacing:.1em">v0.6.20</div>
+      <div style="font-size:10px;color:var(--text-mute);margin-top:6px;opacity:.5;letter-spacing:.1em">v0.6.28</div>
       <div style="font-family:'Cinzel',serif;font-size:10px;letter-spacing:.18em;text-transform:uppercase;margin-top:10px;color:${G.skipSetup?'var(--accent)':'var(--text-mute)'}">Setup: ${G.skipSetup?'Auto':'Normal'}</div>
     </div>
     <div id="sg-news-pill" style="display:flex;justify-content:center"></div>
@@ -925,10 +925,9 @@ function openTileDetail(tilePos) {
       </div>` : '';
 
     const artPng = monsterCardSrc(m.id);
-    const artGif = monsterAnimSrc(m.id);
     summonHtml = `
       <div class="tdm-art-banner" style="border-bottom:2px solid ${mTypeCol}44">
-        <img src="${artGif}" onerror="this.src='${artPng}';this.onerror=function(){this.style.display='none'}" alt="${m.name}">
+        <img src="${monsterStillSrc(m.id)}" data-mid="${m.id}" onload="sgArtAnim(this,true,0)" onerror="this.src='${artPng}';this.onerror=function(){this.style.display='none'}" alt="${m.name}">
         <div class="tdm-art-banner-fade"></div>
         <div class="tdm-art-banner-name" style="color:${mTypeCol}">${m.name}</div>
       </div>
@@ -1056,7 +1055,7 @@ function buildBoardRing(selIdx, setup, claimMode, noFollowRow) {
   const m = selTile.summon;
   const tileImg = TILE_IMG[selTile.element] || TILE_IMG[selTile.kind] || '';
   const art = m
-    ? `<img src="${monsterCardSrc(m.id)}" alt="${m.name}" onerror="this.style.display='none'">`
+    ? `<img src="${monsterStillSrc(m.id)}" alt="${m.name}" onerror="this.style.display='none'">`
     : (tileImg ? `<img src="${tileImg}" alt="" onerror="this.style.display='none'">` : '');
   const here = G.players.filter(p => !p.eliminated && p.position === selIdx);
   const elLabel = selTile.kind !== 'element'

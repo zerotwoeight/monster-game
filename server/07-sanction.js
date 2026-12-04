@@ -195,6 +195,7 @@ function _autoSetupMatch(m, el) {           // 0 = home, 1 = neutral, 2 = tile b
   if (types.length > 1) return 1;           // dual-element: never debuffed
   return TYPE_STRONG[el] === m.type ? 2 : 1;
 }
+// v1.0.226: the phone copies this scoring for its default setup tile (_setupScorer in player-setup-battle.js) — keep in step
 function planAutoSetup() {
   const N = G.players.length;
   const taken = new Set();

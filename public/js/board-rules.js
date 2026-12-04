@@ -1,4 +1,4 @@
-// v0.8.10: v3 type = ±3 ATK, wheel wording Strong / Weak. v0.8.8: v3 type = ±2 ATK; Guardians 150 HP. v0.8.7 (board v0.8.7): Battles page follows the lobby Battle Rules (v1 / v3)
+// v0.8.21: Sanctioned line notes chosen costs must leave 1✦ (server v1.0.229). // v0.8.10: v3 type = ±3 ATK, wheel wording Strong / Weak. v0.8.8: v3 type = ±2 ATK; Guardians 150 HP. v0.8.7 (board v0.8.7): Battles page follows the lobby Battle Rules (v1 / v3)
 const _rr3 = () => !(typeof G !== 'undefined' && G && G.battleRules === 'v1');
 const RR_BATTLE_REST = [
     ['🔄', 'If the defender survives, it <b>counter-strikes</b>.'],
@@ -36,7 +36,7 @@ const RR_PAGES = [
     ['✶', '<b>Arcane 30✦</b>: Ambush · Fortify · Rattle · Poach · Aegis (block the next hit) · Disarm (their next counter does 0) · Sever (their summon goes wild) · Patronage (2 free shops)'],
     ['👑', '<b>Gilded 60✦</b>: Coup · Plague (−20 HP) · Windfall (×3 income) · Shatter · Flurry (strike twice) · Phoenix Pact (hit 0✦, come back at 30✦)'] ] },
   { k: 'Winning and losing', t: 'Sanctioned & Winning', items: [
-    ['⛓', '<b>Mana hits 0</b>: you\'re Sanctioned. No income, no shop or roll, but your summons still defend.'],
+    ['⛓', '<b>Mana hits 0</b>: you\'re Sanctioned. No income, no shop or roll, but your summons still defend. Costs you choose (buying, claiming, healing...) must leave you at least 1✦.'],
     ['🔮', '<b>Sanction turn</b>: pick a tile. A rival\'s tile gets an Omen. Your own: Wheel of Fortune, Sacrifice, or Redeem (15✦, once) to rejoin.'],
     ['💀', '<b>No tiles</b> at the end of your turn (after round 1): eliminated.'],
     ['🏆', '<b>Win</b>: most tiles when the round limit ends (Mana breaks ties), or be the last one standing.'] ] },

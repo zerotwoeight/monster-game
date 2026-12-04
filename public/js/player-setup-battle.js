@@ -84,16 +84,57 @@ function dismissSetupInstructions() {
 }
 
 let _tpSetupKey = null;   // v0.5.73: last setup_preview sent
+// v0.6.25: smart default for the setup ring — the same scoring as the server's planAutoSetup()
+// (server/07-sanction.js; keep the two in step), except finishing a 3-tile same-element run with a summon of that
+// element is the best pick here (Tile Synergy); Auto Setup avoids giving anyone a whole run.
+const _SETUP_ARCH = { guardian: 0, vanguard: 1, assailant: 2 };
+function _setupScorer() {
+  const n = G.board.length, mine = [];
+  G.board.forEach((t, i) => { if (t.ownerId === myIdx) mine.push(i); });
+  const runs = [];
+  for (let i = 0; i < n; i++) {
+    const a = G.board[i], b = G.board[(i + 1) % n], c = G.board[(i + 2) % n];
+    if ([a, b, c].every(t => t.kind === 'element') && a.element === b.element && b.element === c.element) runs.push([i, (i + 1) % n, (i + 2) % n]);
+  }
+  const dist = (x, y) => { const d = Math.abs(x - y) % n; return Math.min(d, n - d); };
+  const match = (m, el) => { const h = homeField(m, el); return h === 'boost' ? 0 : h === 'weak' ? 2 : 1; };
+  return (m, pos) => {
+    const mt = match(m, G.board[pos].element);
+    const completes = mt === 0 && runs.some(r => r.includes(pos) && r.every(q => q === pos || mine.includes(q)));
+    const spread = mine.length ? Math.min(...mine.map(q => dist(q, pos))) : 14;
+    return (completes ? -10000 : 0) + mt * 100 - spread;
+  };
+}
+const _setupHand = () => myHand.filter(m => m.hp > 0 && (m.canUse ?? true));
+const _runFirst = x => x.sc < -5000 ? 0 : 1;   // finishing a run beats the Guardian → Vanguard → Assailant order
+const _byArch = (a, b) => _runFirst(a) - _runFirst(b) || (_SETUP_ARCH[a.m.arch] ?? 3) - (_SETUP_ARCH[b.m.arch] ?? 3) || a.sc - b.sc;
+function _setupBestPick() {        // { pos, iid } for the whole ring, or null
+  const hand = _setupHand(), free = G.board.map((t, i) => i).filter(_isFreeTile);
+  if (!hand.length || !free.length) return null;
+  const score = _setupScorer();
+  const c = hand.map(m => { const pos = free.reduce((b, p) => score(m, p) < score(m, b) ? p : b, free[0]); return { m, pos, sc: score(m, pos) }; }).sort(_byArch)[0];
+  return { pos: c.pos, iid: c.m.iid };
+}
+function _setupBestFor(pos) {      // best summon for one tile (the one you're looking at)
+  const hand = _setupHand(); if (!hand.length || !_isFreeTile(pos)) return null;
+  const score = _setupScorer();
+  const c = hand.map(m => ({ m, sc: score(m, pos) })).sort((a, b) => a.sc - b.sc || _byArch(a, b))[0];
+  return { iid: c.m.iid };
+}
+
 function renderSetup() {
   const me = G.players[myIdx];
   // v0.5.12: ring-based setup — pick an open tile on the ring, then a summon from the hand strip
   updateStatusBar(true);
   const setupTurnKey = `${G.round}-${G.setupRound||1}-${G.setupTurnIdx||0}`;
   playSoundOnce('setupTurn', setupTurnKey, '/audio/Player-turn.mp3');
-  // open on an empty tile at the start of each setup turn
+  // open on an empty tile at the start of each setup turn.
+  // v0.6.25: on the tile Auto Setup would pick for your hand (home ground first, completing a run is best)
   if (_setupClaimTurnKey !== setupTurnKey) {
     _setupClaimTurnKey = setupTurnKey;
-    if (!_isFreeTile(_setupCarouselIdx)) _setupCarouselIdx = _nextFreeTile(_setupCarouselIdx, 1);
+    const bp = _setupBestPick();
+    if (bp) _setupCarouselIdx = bp.pos;
+    else if (!_isFreeTile(_setupCarouselIdx)) _setupCarouselIdx = _nextFreeTile(_setupCarouselIdx, 1);
   }
   const sel = _setupCarouselIdx;
   const free = _isFreeTile(sel);
@@ -102,6 +143,8 @@ function renderSetup() {
   if (_tpSetupKey !== _tpKey) { _tpSetupKey = _tpKey; send('setup_preview', { tilePos: free ? sel : null }); }
   const el = G.board[sel] && G.board[sel].element;
 
+  const _hintOn = typeof SGTour !== 'undefined' && !SGTour.isDone('setuphint');
+  const _bestIid = (free && _hintOn) ? (_setupBestFor(sel) || {}).iid : null;
   updateHandStrip(true, {
     label: !myHand.length ? 'Your Hand' : free
       ? `Pick a summon for <b>Tile ${sel}</b> · <span style="color:${TYPE_COLOR[el]}">${el}</span>`
@@ -110,7 +153,9 @@ function renderSetup() {
     opts: (m) => {
       if (!free) return { dim: true };
       const hf = homeField(m, el);
-      return { typeAdvantage: hf === 'boost', typeWeak: hf === 'weak' };
+      // v0.6.25: while the setup hints are on, the best summon for this tile pulses gold
+      const best = _bestIid != null && m.iid === _bestIid;
+      return { typeAdvantage: hf === 'boost', typeWeak: hf === 'weak', best };
     },
   });
   document.getElementById('main-content').classList.remove('no-hand');
@@ -259,7 +304,7 @@ function doSetupPass() {
 
 const _fk = (tag) => tag + ':' + G.round + ':' + G.turnCount + ':' + G.currentPlayer;   // v0.6.04: compact fan focus key per visit
 function _hfCard(m, opts, badge) { return renderCard(m, Object.assign({ size:'full', showCost:false }, opts)) + (badge || ''); }
-function _hfFee(m, me) { const fee = m.claimFee ?? m.cost; return `<span class="sf-badge ${me.mana < fee ? 'short' : 'price'}">${me.mana < fee ? 'short ' + (fee - me.mana) : fee}✦</span>`; }
+function _hfFee(m, me) { const fee = m.claimFee ?? m.cost; return `<span class="sf-badge ${!canSpend(fee) ? 'short' : 'price'}">${!canSpend(fee) ? 'short ' + shortBy(fee) : fee}✦</span>`; }
 
 function renderClaim() {
   const me = G.players[myIdx];
@@ -268,27 +313,43 @@ function renderClaim() {
   document.getElementById('main-content').classList.add('no-hand');
 
   const tile = G.board[me.position];
-  // v0.6.04: compact fan instead of the scrolling row
+  // v0.6.04: compact fan instead of the scrolling row. v0.6.24: one-line title like the Shop (the backdrop shows the element)
   document.getElementById('main-content').innerHTML = `<div class="hf-wrap">
-    <div class="resolve-banner claim">
-      <span class="resolve-icon">🚩</span>
-      <div>
-        <div class="resolve-title">Empty Tile — Claim It?</div>
-        <div class="resolve-sub">Tile ${me.position} · <span style="color:${TYPE_COLOR[tile.element]}">${tile.element}</span> — station a summon to claim.</div>
-      </div>
-    </div>
-    <div class="picker-label hf-label">Choose a summon to station</div>
+    <div class="sf-title"><h2>Claim</h2><span>Tile ${me.position} · station a summon</span></div>
     ${myHand.length ? fanHTML('hf-claim') : ''}</div>`;
   fanMount(_fk('claim'), 'hf-claim', myHand, {
-    card: (m) => _hfCard(m, { dim: me.mana < (m.claimFee ?? m.cost) || !(m.canUse ?? true), ..._groundOpts(m, tile && tile.element) }, _hfFee(m, me)),
+    card: (m) => _hfCard(m, { dim: !canSpend(m.claimFee ?? m.cost) || !(m.canUse ?? true), ..._groundOpts(m, tile && tile.element) }, _hfFee(m, me)),
     onFront: (i) => openClaimDetail(i),
-    onFocus: (i) => _claimBgHint(myHand[i], tile && tile.element),
+    onFocus: (i) => { _claimBgHint(myHand[i], tile && tile.element); selectedIid = myHand[i] ? myHand[i].iid : null; _clmBtn(); },
   });
   _claimBg(tile && tile.element);   // v0.6.06: tile art as the backdrop behind the fan
   _claimBgHint(myHand[fanFocusIndex(_fk('claim')) || 0], tile && tile.element);
-  selectedIid = null;
+  const _f = myHand[fanFocusIndex(_fk('claim')) || 0];
+  selectedIid = _f ? _f.iid : null;
+  // v0.6.24: quick Claim beside Skip, acts on the card in front (same as Shop Buy / battle Attack)
   _pickerBar(myHand.length ? '' : 'No summons in hand',
-    `<button class="action-btn secondary hf-btn" onclick="send('skip_claim')">Skip</button>`);
+    `<button class="action-btn secondary hf-btn sf-skip" onclick="send('skip_claim')">Skip</button>` +
+    (myHand.length ? `<button class="action-btn primary hf-btn sf-buy" id="hf-claim-btn" onclick="_quickClaim()"></button>` : ''));
+  _clmBtn();
+}
+// v0.6.24: label / state of the quick Claim button for the card in front
+function _clmState(m) {
+  const me = G.players[myIdx], fee = m ? (m.claimFee ?? m.cost) : 0;
+  if (!m) return { ok:false, t:'Claim' };
+  if (m.hp <= 0) return { ok:false, t:'Out' };
+  if (!(m.canUse ?? true)) return { ok:false, t:'Locked' };
+  if (!canSpend(fee)) return { ok:false, t:`Short ${shortBy(fee)}✦` };
+  return { ok:true, t:`Claim · ${fee}✦` };
+}
+function _clmBtn() {
+  const b = document.getElementById('hf-claim-btn'); if (!b) return;
+  const s = _clmState(myHand.find(x => x.iid === selectedIid));
+  b.disabled = !s.ok; b.textContent = s.t;
+}
+function _quickClaim() {
+  const m = myHand.find(x => x.iid === selectedIid);
+  if (!_clmState(m).ok) return;
+  doClaim();
 }
 
 // v0.6.06: Claim backdrop — the tile's art behind the fan (CLAIM_BG tuned in shop-lab v1.4).
@@ -322,7 +383,7 @@ function _claimAction(m) {
   const fee = m.claimFee ?? m.cost;   // v0.5.63: Claim fee (deploy), not the buy price
   const label = `Claim · ${fee} ✦`;
   if (m.canUse === false) return { label, kind:'claim', disabled:true, reason:`🔒 Locked${m.conditionDesc ? ' — ' + m.conditionDesc : ''}` };
-  if (me.mana < fee)  return { label, kind:'claim', disabled:true, reason:`Need ${fee - me.mana} more ✦ (you have ${me.mana})` };
+  if (!canSpend(fee)) return { label, kind:'claim', disabled:true, reason:`Need ${shortBy(fee)} more ✦ (keep 1✦ · you have ${me.mana})` };
   const t = G.board[me.position];
   return { label, kind:'claim', hint: t && t.element ? `Station on Tile ${me.position} · ${t.element}` : '', run: (mm) => { selectedIid = mm.iid; doClaim(); } };
 }
@@ -374,8 +435,8 @@ function _templeSlide(m) {
   const cond = asc.canUse
     ? `<div class="tp-cond ok">✅ Unlocked: ${asc.conditionDesc || 'ready to use'}</div>`
     : `<div class="tp-cond no">❌ Not yet: ${asc.conditionDesc}. You can still take it; it stays locked until then.</div>`;
-  const tally = me.mana < cost
-    ? `<div class="tp-tally bad"><span>${me.mana}✦</span><span class="op">−</span><span class="c">${cost}✦</span><span class="op">=</span><span>short ${cost - me.mana}✦</span></div>`
+  const tally = !canSpend(cost)
+    ? `<div class="tp-tally bad"><span>${me.mana}✦</span><span class="op">−</span><span class="c">${cost}✦</span><span class="op">=</span><span>short ${shortBy(cost)}✦</span></div>`
     : `<div class="tp-tally"><span>${me.mana}✦</span><span class="op">−</span><span class="c">${cost}✦</span><span class="op">=</span><span>${left}✦</span></div>`;
   return `<div class="tp-slide">
     <div class="tp-q">Offer ${m.name}?</div>
@@ -388,7 +449,7 @@ function _templeAction(m) {
   const me = G.players[myIdx], cost = G.pendingTemple.cost;
   const label = `Offer · ${cost} ✦`;
   const alt = { label:'Leave Temple', run: () => doTempleLeave() };
-  if (me.mana < cost) return { label, kind:'gold', disabled:true, reason:`Need ${cost - me.mana} more ✦ (you have ${me.mana})`, alt };
+  if (!canSpend(cost)) return { label, kind:'gold', disabled:true, reason:`Need ${shortBy(cost)} more ✦ (keep 1✦ · you have ${me.mana})`, alt };
   return { label, kind:'gold', alt, run: (mm) => doTempleOffer(mm.iid) };
 }
 function openTempleOfferDetail(i) {
@@ -534,7 +595,10 @@ function playCardHitAnim(cardEl, animFile) {
 }
 
 let _battleAnimLbId = null;
+// v0.6.23: battle cards play their loops (user: "a fun spot to see the animations"). Runs after the caller has drawn.
+function _btAnimSoon(sel) { setTimeout(() => document.querySelectorAll(sel + ' .mc-art img[data-mid]').forEach(img => sgArtAnim(img, true, 0)), 0); }
 function renderBattleResult() {
+  _btAnimSoon('#main-content');
   _stopBattleMusic(); // cut battle music as clash animation begins
   updateStatusBar(false);
   updateHandStrip(false);
@@ -652,6 +716,7 @@ function renderBattleResult() {
 }
 
 function _renderPersonalBattleResult(lb, isAttacker) {
+  _btAnimSoon('#main-content');   // v0.6.23
   const mc = document.getElementById('main-content');
   if (!mc) return; // _battleResultPending already blocks render(), so phase check is unnecessary
   if (!G || !G.players || !lb) { _battleResultPending = false; return; } // v0.5.89: state not back yet after a rejoin — skip the result, next state renders normally
@@ -745,6 +810,7 @@ function dismissBattleResult() {
 
 // ─── BATTLE ──────────────────────────────────────────────────────────────────
 function renderBattle() {
+  _btAnimSoon('.battle-matchup');   // v0.6.23: Defending + Your Attacker cards animate
   _tryPlayBattleMusic(); // play battle music for the attacker only
   const me = G.players[myIdx];
   updateStatusBar(true);
@@ -796,9 +862,9 @@ function renderBattle() {
     onFront: (i) => openBattleDetail(i),
     onFocus: (i) => {   // swap the attacker slot in place (no full re-render, so the fan keeps animating)
       const m = myHand[i]; if (!m) return;
-      selectedIid = m.iid; send('preview_attacker', { iid: m.iid });
+      selectedIid = m.iid; send('preview_attacker', { iid: m.iid }); _atkBtn();
       const slot = document.getElementById('hf-atk-slot');
-      if (slot && defM) { const e = _effOf(m); slot.innerHTML = `<div class="battle-slot-label">Your Attacker</div>${renderCard(m, {size:'full', showCost:false, typeAdvantage: e === 'strong', typeWeak: e === 'weak'})}`;
+      if (slot && defM) { const e = _effOf(m); slot.innerHTML = `<div class="battle-slot-label">Your Attacker</div>${renderCard(m, {size:'full', showCost:false, typeAdvantage: e === 'strong', typeWeak: e === 'weak'})}`; _btAnimSoon('#hf-atk-slot');
         const eb = document.getElementById('hf-eff'); if (eb) { const ef = typeEff(m, defM.type); eb.innerHTML = `<div style="text-align:center;padding-bottom:8px"><span class="type-eff-badge ${ef.cls}">${ef.label}</span></div>`; } }
     },
   });
@@ -809,7 +875,20 @@ function renderBattle() {
   if (_atk) setTimeout(() => { if (G && G.phase === 'resolve:battle') render(); }, 4050);
   _pickerBar(myHand.length ? '' : 'No summons in hand', _atk
     ? `<button class="action-btn secondary hf-btn" disabled style="opacity:.6">Attacking…</button>`
-    : `<button class="action-btn danger-btn hf-btn" id="retreat-btn" onclick="_retreatTap(this)">${_retreatLabel()}</button>`);
+    : `<button class="action-btn danger-btn hf-btn bt-retreat" id="retreat-btn" onclick="_retreatTap(this)">${_retreatLabel()}</button>` +
+      (myHand.some(m => m.hp > 0) ? `<button class="action-btn primary ds-k-battle hf-btn bt-attack" id="hf-attack" onclick="_quickAttack()"></button>` : ''));
+  _atkBtn();
+}
+// v0.6.21: quick Attack beside Retreat — fights with the card in front, no detail sheet needed
+function _atkBtn() {
+  const b = document.getElementById('hf-attack'); if (!b) return;
+  const m = myHand.find(x => x.iid === selectedIid);
+  b.disabled = !m || m.hp <= 0;
+  b.textContent = '⚔️ Attack';   // the name is already under the fan; keeps it on one line on small phones
+}
+function _quickAttack() {
+  const m = myHand.find(x => x.iid === selectedIid); if (!m || m.hp <= 0) return;
+  doAttack();
 }
 
 // ─── OWN TILE ────────────────────────────────────────────────────────────────
@@ -820,9 +899,9 @@ const OWN_BIG = 1.3, OWN_SIDE = 0.42, OWN_WHEEL = ['Light','Undead','Arcane','Da
 function _ownTap(a) {
   const me = G.players[myIdx], tile = G.board[me.position], st = tile && tile.summon; if (!st) return;
   if (a !== 'sac') _own.sac = 0;
-  if (a === 'heal') { _own.mode = ''; _own.pick = ''; if (st.hp < st.maxHp && me.mana >= 5) doHeal(); else renderOwn(); return; }
+  if (a === 'heal') { _own.mode = ''; _own.pick = ''; if (st.hp < st.maxHp && canSpend(5)) doHeal(); else renderOwn(); return; }
   if (a === 'swap') { if (!myHand.length) return; _own.mode = _own.mode === 'swap' ? '' : 'swap'; _own.pick = ''; }
-  if (a === 'el')   { if (me.mana < CHANGE_COST) return; _own.mode = _own.mode === 'el' ? '' : 'el'; _own.pick = ''; }
+  if (a === 'el')   { if (!canSpend(CHANGE_COST)) return; _own.mode = _own.mode === 'el' ? '' : 'el'; _own.pick = ''; }
   if (a === 'sac')  {
     _own.mode = ''; _own.pick = '';
     if (_own.sac && Date.now() - _own.sac < 3000) { _own.sac = 0; SFX.claim && SFX.claim(); send('sacrifice_tile'); return; }
@@ -848,18 +927,18 @@ function renderOwn() {
   if (!st) _own.mode = '';
   const healAmt = (G.battleRules === 'v1') ? 20 : 40;
   const missing = st ? st.maxHp - st.hp : 0;
-  const canHeal = st && missing > 0 && me.mana >= 5;
-  const canEl = me.mana >= CHANGE_COST;
+  const canHeal = st && missing > 0 && canSpend(5);
+  const canEl = canSpend(CHANGE_COST);
   const myTiles = G.board.filter(t => t.ownerId === myIdx).length;
   const sacArm = _own.sac && Date.now() - _own.sac < 3000;
   const viewEl = (_own.mode === 'el' && _own.pick) || tile.element;
 
-  const healSub = !st ? '' : missing <= 0 ? 'Full HP' : me.mana < 5 ? `short ${5 - me.mana}✦` : `+${Math.min(healAmt, missing)} HP · 5✦`;
+  const healSub = !st ? '' : missing <= 0 ? 'Full HP' : !canSpend(5) ? `short ${shortBy(5)}✦` : `+${Math.min(healAmt, missing)} HP · 5✦`;
   const acts = st ? `<div class="own-acts">
       <button class="own-ab${canHeal ? '' : ' off'}" onclick="_ownTap('heal')"><i>♥</i><b>Heal</b><small class="${canHeal ? 'g' : ''}">${healSub}</small></button>
       <button class="own-ab${myHand.length ? '' : ' off'}${_own.mode === 'swap' ? ' on' : ''}" onclick="_ownTap('swap')"><i>⇄</i><b>Swap</b><small>${myHand.length ? 'deploy fee' : 'hand empty'}</small></button>
       <button class="own-ab${sacArm ? ' arm' : ''}" onclick="_ownTap('sac')"><i>☠</i><b>${sacArm ? 'Sure?' : 'Sacrifice'}</b><small class="r">${sacArm && myTiles <= 1 ? 'last tile!' : '+15✦'}</small></button>
-      <button class="own-ab${canEl ? '' : ' off'}${_own.mode === 'el' ? ' on' : ''}" onclick="_ownTap('el')"><i>◈</i><b>Element</b><small>${canEl ? CHANGE_COST + '✦' : `short ${CHANGE_COST - me.mana}✦`}</small></button>
+      <button class="own-ab${canEl ? '' : ' off'}${_own.mode === 'el' ? ' on' : ''}" onclick="_ownTap('el')"><i>◈</i><b>Element</b><small>${canEl ? CHANGE_COST + '✦' : `short ${shortBy(CHANGE_COST)}✦`}</small></button>
     </div>` : '';
 
   let count = '';
@@ -873,7 +952,7 @@ function renderOwn() {
 
   if (_own.mode === 'swap') {
     fanMount(_fk('own'), 'hf-own', myHand, {
-      card: (m) => _hfCard(m, { dim: me.mana < (m.claimFee ?? m.cost) || !(m.canUse ?? true), ..._groundOpts(m, tile.element) }, _hfFee(m, me)),
+      card: (m) => _hfCard(m, { dim: !canSpend(m.claimFee ?? m.cost) || !(m.canUse ?? true), ..._groundOpts(m, tile.element) }, _hfFee(m, me)),
       onFront: (i) => openSwapDetail(i),
       onFocus: (i) => _claimBgHint(myHand[i], tile.element),
     });
@@ -930,7 +1009,7 @@ function _swapAction(m) {
   const fee = m.claimFee ?? m.cost;   // v0.5.63: Claim fee (deploy), not the buy price
   const label = `Swap in · ${fee} ✦`;
   if (m.canUse === false) return { label, kind:'primary', disabled:true, reason:`🔒 Locked${m.conditionDesc ? ' — ' + m.conditionDesc : ''}` };
-  if (me.mana < fee)  return { label, kind:'primary', disabled:true, reason:`Need ${fee - me.mana} more ✦ (you have ${me.mana})` };
+  if (!canSpend(fee)) return { label, kind:'primary', disabled:true, reason:`Need ${shortBy(fee)} more ✦ (keep 1✦ · you have ${me.mana})` };
   return { label, kind:'primary', hint: st ? `${st.name} returns to your hand (${st.hp}/${st.maxHp} HP)` : '', run: (mm) => { selectedIid = mm.iid; doSwap(); } };
 }
 function openSwapDetail(i) { const t = G.board[G.players[myIdx].position]; openDetailSheet(myHand, i, _swapAction, { title:'Swap Summon', renderItem: m => _groundSlide(m, t && t.element) }); }   // v0.5.44
@@ -1066,7 +1145,7 @@ function renderHealTile() {
   updateHandStrip(false);
   document.getElementById('main-content').classList.add('no-hand');
 
-  const canAfford = me.mana >= SHRINE_COST;
+  const canAfford = canSpend(SHRINE_COST);   // v0.6.27: keep 1✦
 
   // Gather all monsters that would be healed
   const stationedTiles = G.board.filter(t => t.ownerId === myIdx && t.summon);

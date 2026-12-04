@@ -1,4 +1,4 @@
-// board-render.js v0.8.18 (2026-12-03: Discord button same height and line as the Rounds / Setup buttons) (v0.8.17 2026-12-03: QR back to 110px; Join our Discord moved to the options row under the panels, with a Community label) (v0.8.16 2026-12-03: lobby QR 110 → 80px, one-line hint, reverted in v0.8.17) (v0.8.15 2026-12-03: lobby fit — Play Solo moved under Discord in the left panel, slim news strip, player label v0.6.20) (v0.8.14 2026-12-03: label only; tilepanel.css v1.3 pulse under mini cards) (v0.8.13 2026-12-03: Battle Rules lobby toggle removed — v3 locked in) (v0.8.12 2026-12-03: lobby Play Solo button) (v0.8.11 2026-11-30: version label only; Desktop Mode embed hides full screen + FPS) (v0.8.10 2026-11-28: type ±3, Strong / Weak wording) (v0.8.9 2026-11-28: real damage numbers with OVERKILL!) (v0.8.8 2026-11-28: version bump for Battle v3 tuning — type ±2 ATK, OVERKILL!) (v0.8.7 2026-11-28: lobby Battle Rules v1 / v3 toggle replaces Battle Dice On / Off) (v0.8.6 2026-11-27: lobby splash idle loop video) (v0.8.5 2026-11-26: perf — light redraw for token hops, player rows reused when unchanged, animated monster art kept alive across redraws) (v0.8.0 2026-11-21: board layout from board-layout-lab v2.9 — see CLAUDE_v2.md): split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
+// board-render.js v0.8.21 (2026-12-04: label bump; Rules recap keep-1✦ line, board-rules.js v0.8.21) (v0.8.20 2026-12-04: element ring under the dial, js/board-ring.js v1.0 + img/game/center-ring.svg; label bump) (v0.8.19 2026-12-04: Treasure Chest card on the board uses the Potion / Warp SVG icons, U+E008 / U+E009 via icons.js v1.10) (v0.8.18 2026-12-03: Discord button same height and line as the Rounds / Setup buttons) (v0.8.17 2026-12-03: QR back to 110px; Join our Discord moved to the options row under the panels, with a Community label) (v0.8.16 2026-12-03: lobby QR 110 → 80px, one-line hint, reverted in v0.8.17) (v0.8.15 2026-12-03: lobby fit — Play Solo moved under Discord in the left panel, slim news strip, player label v0.6.20) (v0.8.14 2026-12-03: label only; tilepanel.css v1.3 pulse under mini cards) (v0.8.13 2026-12-03: Battle Rules lobby toggle removed — v3 locked in) (v0.8.12 2026-12-03: lobby Play Solo button) (v0.8.11 2026-11-30: version label only; Desktop Mode embed hides full screen + FPS) (v0.8.10 2026-11-28: type ±3, Strong / Weak wording) (v0.8.9 2026-11-28: real damage numbers with OVERKILL!) (v0.8.8 2026-11-28: version bump for Battle v3 tuning — type ±2 ATK, OVERKILL!) (v0.8.7 2026-11-28: lobby Battle Rules v1 / v3 toggle replaces Battle Dice On / Off) (v0.8.6 2026-11-27: lobby splash idle loop video) (v0.8.5 2026-11-26: perf — light redraw for token hops, player rows reused when unchanged, animated monster art kept alive across redraws) (v0.8.0 2026-11-21: board layout from board-layout-lab v2.9 — see CLAUDE_v2.md): split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
 // ─── Render entry ───────────────────────────────────────────────────────────────────────────
 let _tsExiting = false; // guard to prevent re-entry during exit animation
 let _tssKey = null, _tssH = null, _tssBusy = false, _tssBusyT = null;   // v0.6.92: centre-stage turn summary (board-summary.js)
@@ -307,9 +307,9 @@ function _fxDiff() {
     if (snap.phase === 'resolve:chest' && snap.chest) {
       const ch = snap.chest, pos = ch.tilePos ?? (cur ? cur.position : 7);
       const RC = { Common: '#9aabbc', Uncommon: '#5dc97d', Rare: '#c07fd8' };
-      const info = ch.kind === 'potion' ? { icon: '🧪', title: `${ch.tier} Potion` }
+      const info = ch.kind === 'potion' ? { icon: '\uE008', title: `${ch.tier} Potion` } /* v0.8.19: Potion.svg via icons.js */
         : ch.kind === 'charm' ? { icon: '\uE007', title: 'Battle Charm' } /* v0.7.21 charm icon */
-        : ch.kind === 'warp' ? { icon: '🌀', title: 'Warp' }
+        : ch.kind === 'warp' ? { icon: '\uE009', title: 'Warp' } /* v0.8.19: Warp.svg via icons.js */
         : { icon: '🎁', title: ch.summon ? `Free Summon · ${ch.summon.name}` : 'Free Summon' };
       // v0.8.3: the chest card holds the next turn summary — pending from the moment it is queued (like Wild Cards), then until it has faded
       _fxPend++; setTimeout(() => { _fxPend = 0; }, 12000);   // watchdog: never for good
@@ -709,7 +709,7 @@ const SET_NAMES = {A:'The Cabal',B:'The Warpack',C:'The Order',D:'The Arcane Wat
   brand.className = 'lobby-brand';
   brand.innerHTML = `
     <img class="lobby-brand-logo" src="/img/logos/logo-main.webp" alt="Summoner's Gambit">
-    <div class="lobby-brand-sub"><button class="about-inline-btn" onclick="openAboutModal(true)">About</button> &nbsp;·&nbsp; Host View &nbsp;·&nbsp; Lobby &nbsp;·&nbsp; v0.8.18 &nbsp;·&nbsp; srv ${G.serverVersion||'?'} &nbsp;·&nbsp; player v0.6.20</div>`;  // v0.6.31: Sound Settings moved to the bottom-left row
+    <div class="lobby-brand-sub"><button class="about-inline-btn" onclick="openAboutModal(true)">About</button> &nbsp;·&nbsp; Host View &nbsp;·&nbsp; Lobby &nbsp;·&nbsp; v0.8.21 &nbsp;·&nbsp; srv ${G.serverVersion||'?'} &nbsp;·&nbsp; player v0.6.27</div>`;  // v0.6.31: Sound Settings moved to the bottom-left row
   splash.appendChild(brand);
 
   // ── Two panels

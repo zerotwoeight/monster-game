@@ -258,7 +258,7 @@ function renderWildCardPick() {
   for (const tier of WC_TIERS) {
     const card = drawn[tier]; if (!card) continue;
     const ts = TIER_STYLE[card.tier];
-    const canAfford = me.mana >= card.cost;
+    const canAfford = canSpend(card.cost);   // v0.6.27: keep 1✦
     const maskPng = `/img/wildcards/wc-mask-${card.tier}.png`;
     const maskGif = `/img/wildcards/wc-mask-${card.tier}.gif`;
     cardsHtml += `
@@ -316,7 +316,7 @@ function renderWildCardDetail(dir = 0) {
   if (!card) { wcViewTier = null; renderWildCardPick(); return; }
   const me = G.players[myIdx];
   const ts = { ...TIER_STYLE[card.tier], key: card.tier };
-  const canAfford = me.mana >= card.cost;
+  const canAfford = canSpend(card.cost);   // v0.6.27: keep 1✦
   const left = me.mana - card.cost;
   updateStatusBar(true);
   updateHandStrip(false);
@@ -326,8 +326,8 @@ function renderWildCardDetail(dir = 0) {
 
   let tally;
   if (!canAfford) {
-    tally = `<div class="wc-tally bad"><span>${me.mana}✦</span><span class="op">−</span><span style="color:${ts.color}">${card.cost}✦</span><span class="op">=</span><span class="res">short ${card.cost - me.mana}✦</span></div>
-      <div class="wc-tally-note bad">You can't afford this card.</div>`;
+    tally = `<div class="wc-tally bad"><span>${me.mana}✦</span><span class="op">−</span><span style="color:${ts.color}">${card.cost}✦</span><span class="op">=</span><span class="res">short ${shortBy(card.cost)}✦</span></div>
+      <div class="wc-tally-note bad">You can't afford this card (you must keep 1✦).</div>`;
   } else {
     const cls = left === 0 ? 'bad' : left < WC_LOW_MANA ? 'warn' : 'ok';
     tally = `<div class="wc-tally ${cls}"><span>${me.mana}✦</span><span class="op">−</span><span style="color:${ts.color}">${card.cost}✦</span><span class="op">=</span><span class="res">${left}✦ left</span></div>`;

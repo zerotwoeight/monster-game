@@ -191,6 +191,9 @@ function connect() {
   };
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
+    _hb.lastMsgAt = Date.now();   // v0.6.28: any message = the connection is alive
+    if (msg.type === 'hb') { _hbOnBeat(msg.seq); return; }
+    if (msg.type === 'state' && typeof msg.seq === 'number') { _hb.seq = msg.seq; _hb.lastStateAt = Date.now(); _hb.behindSince = 0; _hbSwapDone(); }
     if (msg.type === 'news') { if (window.SGNews) SGNews.set(msg.news); return; }   // v0.5.41: lobby news
     if (msg.type === 'ready') {
       // Server ready — rejoin if we have a session key, otherwise show join screen
@@ -263,6 +266,57 @@ function connect() {
     }
   };
 }
+
+// ─── v0.6.28: CONNECTION WATCH ───────────────────────────────────────────────
+// The server sends {type:'hb', seq} every 4 s (v1.0.230). If those stop while the page is on screen, or the
+// phone's last game update is older than the server's, open a NEW connection and rejoin, then let the server
+// close the old one (v1.0.211) — no disconnect, no pause on the board. Also unsticks a frozen roll animation
+// and a screen that missed a phase change, and reports any of it to the server log (client_perf).
+const _hb = { lastMsgAt: Date.now(), lastStateAt: 0, seq: 0, behindSince: 0, swapping: null, rollSince: 0, phaseSince: 0, lastPhase: null, beats: false };
+function _hbReport(kind, x) { x = x || {}; const ex = Object.keys(x).filter(k => k !== 'ms').map(k => k + ' ' + x[k]).join(', '); try { send('client_perf', { kind, ms: x.ms || 0, extra: ex, phase: (G && G.phase) || '' }); } catch (_) {} }
+function _hbOnBeat(seq) {
+  _hb.beats = true;
+  if (typeof seq !== 'number' || seq <= _hb.seq) { _hb.behindSince = 0; return; }
+  if (!_hb.behindSince) { _hb.behindSince = Date.now(); return; }
+  if (Date.now() - _hb.behindSince > 3500) { _hbReport('missed updates', { have: _hb.seq, server: seq }); _hbReconnect('missed updates'); }
+}
+function _hbReconnect(why) {
+  if (_hb.swapping || !mySessionKey) return;
+  const old = ws;
+  _hb.swapping = { old, at: Date.now(), why };
+  _hb.behindSince = 0;
+  try { const cs = document.getElementById('conn-status'); cs.className = 'disconnected'; cs.textContent = '●  Reconnecting…'; cs.style.opacity = '1'; } catch (_) {}
+  if (old) { old.onclose = null; old.onmessage = null; old.onerror = null; }   // the old socket must not trigger its own reconnect or render
+  connect();   // new socket → 'ready' → rejoin with the session key (same path as a refresh)
+}
+function _hbSwapDone() {   // the new socket got a state: the swap worked, drop the old one (the server already closed it on rejoin)
+  const sw = _hb.swapping; if (!sw) return;
+  _hb.swapping = null;
+  try { if (sw.old && sw.old !== ws) sw.old.close(); } catch (_) {}
+  _hbReport('reconnected', { why: sw.why, ms: Date.now() - sw.at });
+}
+setInterval(() => {
+  const now = Date.now();
+  if (_hb.swapping && now - _hb.swapping.at > 8000) { const sw = _hb.swapping; _hb.swapping = null; try { if (sw.old && sw.old !== ws) sw.old.close(); } catch (_) {} }   // give up waiting; the new socket's own onclose retries
+  if (document.hidden || myIdx === null || !G) return;
+  // 1. heartbeats stopped (only once we've seen the server send them, so an older server never triggers this)
+  if (_hb.beats && now - _hb.lastMsgAt > 12000 && ws && ws.readyState === WebSocket.OPEN) { _hbReport('silent connection', { s: Math.round((now - _hb.lastMsgAt) / 1000) }); _hb.lastMsgAt = now; _hbReconnect('silent connection'); return; }
+  // 2. roll animation stuck (its own 8 s guard only covers "no answer from the server")
+  if (rollAnimating) { if (!_hb.rollSince) _hb.rollSince = now; else if (now - _hb.rollSince > 12000) {
+    _hb.rollSince = 0; rollAnimating = false; rollShowCallback = null;
+    if (pendingGameState) { G = pendingGameState.game; myIdx = pendingGameState.myIdx; myHand = pendingGameState.hand; pendingGameState = null; }
+    _hbReport('roll animation stuck'); render(); return; } } else _hb.rollSince = 0;
+  // 3. the screen never caught up with a phase change (battle result / notices are allowed to hold it)
+  const me = G.players && G.players[myIdx];
+  const held = rollAnimating || (typeof _battleResultPending !== 'undefined' && _battleResultPending) || (me && me.notification);
+  if (G.phase !== render._lastPhase && !held) {
+    if (!_hb.phaseSince || _hb.lastPhase !== G.phase) { _hb.phaseSince = now; _hb.lastPhase = G.phase; }
+    else if (now - _hb.phaseSince > 5000) { _hb.phaseSince = 0; _hbReport('screen behind', { shown: render._lastPhase || '' }); try { render(); } catch (_) {} }
+  } else _hb.phaseSince = 0;
+}, 2000);
+document.addEventListener('visibilitychange', () => {   // back on screen after a lock: if nothing arrived for a while, swap now
+  if (!document.hidden && _hb.beats && myIdx !== null && Date.now() - _hb.lastMsgAt > 12000) { _hb.lastMsgAt = Date.now(); _hbReconnect('back on screen'); }
+});
 
 function send(action, data = {}) {
   if (ws && ws.readyState === WebSocket.OPEN) {

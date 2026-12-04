@@ -408,11 +408,8 @@ function collectPassiveIncome(playerIdx) {
   // Tile upkeep — 1 Mana per owned tile (applies from round 2 onward)
   const ownedTileCount = G.board.filter(t => t.ownerId === playerIdx).length;
   let upkeep = 0;
-  if (ownedTileCount > 0) {
-    upkeep = Math.min(p.mana, ownedTileCount);   // v1.0.164: what was actually paid (Mana floors at 0)
-    p.mana = Math.max(0, p.mana - ownedTileCount);
-    log(`🏗️ ${p.name} pays ${upkeep}✦ upkeep for ${ownedTileCount} tile${ownedTileCount > 1 ? 's' : ''}`);
-  }
+  // v1.0.229: upkeep is taken AFTER income is added (below), so a player near 0✦ pays the full amount.
+  // Before, it came off first and was capped at the Mana on hand (0✦ → free upkeep).
 
   // Dusk Blade — Hemorrhage: reduce this player's income if flagged by an enemy Dusk Blade win last turn
   if (p._hemorrhageIncomeReduction) {
@@ -431,12 +428,17 @@ function collectPassiveIncome(playerIdx) {
   if (p.wcEffects.jinx)    { const _before = earned; earned = Math.floor(earned * 0.5); p.wcEffects.jinx = false; log(`🃏 Jinx! ${p.name}'s income halved`); _wcTrigger('jinx', p, { before: _before, after: earned }); }   // v1.0.132
 
   const MANA_SOFT_CAP = 150;
-  const softCapped = p.mana >= MANA_SOFT_CAP;
+  const softCapped = p.mana - ownedTileCount >= MANA_SOFT_CAP;   // v1.0.229: upkeep now comes after income; judge the cap as before (after upkeep)
   const _wcDelta = earned - _preWc, _preCap = earned;
   if (softCapped) {
     earned = Math.max(5, Math.floor(earned * 0.5)); // still earn baseline but halved above cap
   }
   p.mana += earned;
+  if (ownedTileCount > 0) {   // v1.0.229: full upkeep, out of this turn's income
+    upkeep = Math.min(p.mana, ownedTileCount);   // only short if income + Mana can't cover it (Mana floors at 0)
+    p.mana -= upkeep;
+    log(`🏗️ ${p.name} pays ${upkeep}✦ upkeep for ${ownedTileCount} tile${ownedTileCount > 1 ? 's' : ''}`);
+  }
   if (p.totalManaEarned != null) p.totalManaEarned += earned;   // v1.0.144: income counts toward Earned
   if (p.mana > MANA_SOFT_CAP && p.mana - earned < MANA_SOFT_CAP) {
     log(`⚠️ ${p.name} is over the ${MANA_SOFT_CAP}✦ soft cap — income reduced`);
@@ -554,11 +556,11 @@ function drawChestReward() {
     if (r2 < 0.6)       { tier = 'Minor'; healVal = BV(15, 30); }
     else if (r2 < 0.9)  { tier = 'Major'; healVal = 'half'; }
     else                 { tier = 'Full';  healVal = 'full'; }
-    return { kind:'potion', tier, healVal, icon:'🧪', rarity:'Common' };
+    return { kind:'potion', tier, healVal, icon:'\uE008', rarity:'Common' };  // v1.0.222: Potion icon via icons.js (was 🧪)
   } else if (r < 0.70) {
     return { kind:'charm', icon:'\uE007', rarity:'Uncommon' };  // v1.0.172: Battle Charm icon via icons.js (was ⚡)
   } else if (r < 0.85) {
-    return { kind:'warp',  icon:'🌀', rarity:'Rare' };
+    return { kind:'warp',  icon:'\uE009', rarity:'Rare' };  // v1.0.222: Warp icon via icons.js (was 🌀)
   } else {
     return { kind:'free_monster', icon:'🎁', rarity:'Rare' };
   }

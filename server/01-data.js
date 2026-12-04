@@ -304,6 +304,8 @@ const CHANGE_ELEMENT_COST = 18;
 // Buy price, sell refund (cost × HP/maxHP) and Free Summon are unchanged. Setup stays free.
 const CLAIM_FEE = { assailant:6, vanguard:6, guardian:8, ascendant:8, rare:10, support:8 };
 function claimFee(m) { return m ? (CLAIM_FEE[m.arch] ?? m.cost) : 0; }
+// v1.0.229: a spend you choose must leave at least 1✦ (no spending down to 0). Free (0✦) is always allowed.
+function canSpend(p, cost) { return cost <= 0 || p.mana > cost; }
 const MANA_PENALTY        = 8;
 const HEAL_COST_PER_HP    = 1.5;
 const DEFAULT_ROUND_LIMIT = 20; // rounds per player (selectable in lobby: 10/20/30)

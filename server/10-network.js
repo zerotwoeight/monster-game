@@ -455,7 +455,8 @@ function broadcast(extra = {}) {
   const roomCode = G.roomCode;
   // v1.0.90: serialize shared game state ONCE per broadcast; per-player messages
   // only add their own myIdx + hand on top.
-  const head = JSON.stringify({ type:'state', ...extra }).slice(0, -1);
+  G._stateSeq = (G._stateSeq || 0) + 1;   // v1.0.230: phones compare this with the heartbeat to spot missed updates
+  const head = JSON.stringify({ type:'state', seq: G._stateSeq, ...extra }).slice(0, -1);
   const sharedJson = head + ',"game":' + JSON.stringify(publicState());
   const spectatorMsg = sharedJson + '}';
   for (const [socket, conn] of clients) {
@@ -471,6 +472,18 @@ function broadcast(extra = {}) {
   // Persist (debounced)
   saveState();
 }
+
+// v1.0.230: heartbeat for phones — every 4 s each player socket gets {type:'hb', seq}. The phone reconnects itself
+// if these stop arriving, and asks for a fresh copy if its last state is older than seq. The server never drops
+// or pauses anyone because of it (the 20 s ping / 55 s rule below is unchanged).
+setInterval(() => {
+  for (const [socket, conn] of clients) {
+    if (socket.destroyed || conn.isBoard || conn.isSpectator) continue;
+    if (conn.playerIdx === null || conn.playerIdx === undefined || !conn.roomCode) continue;
+    const room = rooms.get(conn.roomCode); if (!room) continue;
+    try { wsSend(socket, '{"type":"hb","seq":' + (room._stateSeq || 0) + '}'); } catch (_) {}
+  }
+}, 4000);
 
 // ─── HTTP server ──────────────────────────────────────────────────────────────
 const server = http.createServer((req, res) => {
