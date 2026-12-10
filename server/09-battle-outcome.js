@@ -38,6 +38,8 @@ function _stealMana(thief, victim, amt) {
   if (thief.totalManaEarned != null) thief.totalManaEarned += stolen;   // v1.0.144
   _trackBattleMana(thief, +stolen);
   _trackBattleMana(victim, -stolen);
+  // v1.0.235: a steal can be what takes the victim to 0✦ (it runs after the battle's own 0✦ check) — Sanction them now
+  if (stolen > 0 && victim.mana <= 0 && victim.idx != null) checkManaElimination(victim.idx);
   return stolen;
 }
 
@@ -306,11 +308,146 @@ function _battleRollSide(side, auto) {
     _diceTimer(G.roomCode, 'wait', scheduleRoomAction(G.roomCode, () => _battleDiceStart(seq), board ? BATTLE_DICE_MS.wait : BATTLE_DICE_MS.show));   // v1.0.162: cancelled when the board settles first
   }
 }
+// v1.0.239: STAGGERED REVEAL (G.diceOrder 'staggered'). On commit every die is rolled (ab aw db dw + fb fw for Flurry) and
+// the battle is resolved at once, exactly as today, but nothing is shown: publicState() serves the pre-battle view and the
+// timers the battle scheduled (advanceTurn…) are held. Each strike becomes a round of two taps, the side being hit rolls
+// its white die first, then the striker its black die. After round 1 the board lands the dice (battle_dice_settled, or
+// BATTLE_DICE_MS.reveal) → the real state goes out and the fight starts; the board and phones show one strike per round
+// (G.lastBattle.strikes, G.battleReveal.shown). After the last round the held timers run. Players can't tell: the server
+// already did the rolling when they tapped. Stormtalon defending strikes first, so its round flips.
+const _revealHeld = new Map(), _revealTimers = new Map();   // roomCode → pre-battle publicState() · held [code, fn, ms]
+function _revealClear(code) {
+  code = code || (G && G.roomCode);
+  if (G && G.battleReveal) G.battleReveal = null;
+  _revealHeld.delete(code); _revealTimers.delete(code); _diceTimer(code, 'step', null); _diceTimer(code, 'wait', null); _diceTimer(code, 'ack', null);
+}
+function _revealStart(seq, attIdx, iid) {
+  const code = G.roomCode, p = G.players[attIdx], tile = G.board[p.position];
+  const defIdx = (tile.ownerId != null && G.players[tile.ownerId]) ? tile.ownerId : null;
+  const dice = { ab: rand(1, 6), aw: rand(1, 6), db: rand(1, 6), dw: rand(1, 6), fb: rand(1, 6), fw: rand(1, 6) };
+  _revealClear(code);
+  G.battleReveal = { seq, attIdx, defIdx, dice, steps: [], step: 0, shown: 0, rounds: 0, released: false, done: false, waitSettle: false, deadline: Date.now() + BATTLE_DICE_MS.step };
+  // v1.0.245: no held pre-battle view any more — the fight screen opens at once and waits for each round's dice
+  const held = [], orig = scheduleRoomAction, origB = broadcast;
+  scheduleRoomAction = (c, fn, ms) => { held.push([c, fn, ms]); return null; };
+  broadcast = function () {};   // v1.0.245: nothing goes out until the strikes and the reveal are attached
+  _strikeRec = []; _battleDice = dice;
+  const sock = { lastError: null, send() {}, readyState: 3 };
+  try { handlers._attack_resolve(typeof botSock === 'function' ? botSock() : sock, { playerIdx: attIdx, roomCode: code }, { iid }); }
+  finally { scheduleRoomAction = orig; broadcast = origB; _battleDice = null; }
+  const rec = _strikeRec || []; _strikeRec = null;
+  const R = G.battleReveal;
+  if (G.phase === 'resolve:battle' || !G.lastBattle || !R) {   // the fight could not start: nothing to reveal
+    _revealClear(code); held.forEach(([c, fn, ms]) => scheduleRoomAction(c, fn, ms)); return false;
+  }
+  G.lastBattle.strikes = rec; G.lastBattle.reveal = seq;
+  G.lastBattle.dice = Object.assign({}, G.lastBattle.dice || {}, { ab: dice.ab, aw: dice.aw, db: dice.db, dw: dice.dw, fb: dice.fb, fw: dice.fw });
+  rec.forEach(r => { if (r.by === 'att') R.steps.push({ side: 'def', key: r.flurry ? 'fw' : 'dw' }, { side: 'att', key: r.flurry ? 'fb' : 'ab' });
+                     else R.steps.push({ side: 'att', key: 'aw' }, { side: 'def', key: 'db' }); });
+  R.rounds = rec.length; R.released = true;   // v1.0.245: straight into the fight screen
+  R.calcs = rec.map(r => r.calc || null);   // v1.0.241
+  _revealTimers.set(code, held);
+  if (!R.rounds) { R.done = true; _revealAdvance(); broadcast(); return true; }
+  _revealArm();
+  broadcast();
+  return true;
+}
+function _revealTap(side, auto) {
+  const R = G.battleReveal; if (!R || R.done) return 'No battle dice to roll';
+  const st = R.steps[R.step]; if (!st) return 'No battle dice to roll';
+  if (st.side !== side) return 'Not your roll yet';
+  if (R.waitSettle && !R.released) return 'Watch the board';
+  const who = side === 'att' ? G.players[R.attIdx] : (R.defIdx != null ? G.players[R.defIdx] : null);
+  log(`🎲 ${who ? who.name : 'Wild monster'} rolled ${st.key[1] === 'b' ? '⚫' : '⚪'}${R.dice[st.key]}${auto ? ' (auto)' : ''}`);
+  R.step++;
+  _diceTimer(G.roomCode, 'step', null);
+  if (R.step % 2 === 0) {   // a round is complete
+    if (!R.released) { R.waitSettle = true; const seq = R.seq;
+      _diceTimer(G.roomCode, 'wait', scheduleRoomAction(G.roomCode, () => { if (G.battleReveal && G.battleReveal.seq === seq) { _revealRelease(seq); } }, BATTLE_DICE_MS.reveal)); }
+    else {   // v1.0.246: let the phones land the die and show its total before the board strikes
+      R.landing = true; const seq = R.seq, step = R.step;
+      _diceTimer(G.roomCode, 'wait', scheduleRoomAction(G.roomCode, () => { const Q = G && G.battleReveal;
+        if (!Q || Q.seq !== seq || Q.step !== step || !Q.landing) return; Q.landing = false; _revealAdvance(); broadcast(); }, BATTLE_DICE_MS.land));
+    }
+  } else _revealArm();
+  return null;
+}
+function _revealRelease(seq) {
+  const R = G && G.battleReveal; if (!R || R.seq !== seq || R.released) return;
+  R.released = true; R.waitSettle = false;
+  _revealHeld.delete(G.roomCode); _diceTimer(G.roomCode, 'wait', null);
+  _revealAdvance();
+  broadcast();
+}
+function _revealAdvance() {
+  const R = G.battleReveal; if (!R) return;
+  R.shown = Math.min(R.rounds, Math.floor(R.step / 2));
+  if (R.shown >= R.rounds) {
+    if (!R.done) { R.done = true; _revealAckArm(); }   // v1.0.247: the result stays up until both players tap Got it
+    return;
+  }
+  R.deadline = Date.now() + BATTLE_DICE_MS.step;
+  _revealArm();
+}
+// v1.0.247: after the last round, hold the result (board + phones) until both fighters tap Got it (battle_ack).
+// Bots, the wild monster and disconnected players count as done; a 60 s fallback keeps an idle player from stalling the game.
+function _revealAckArm() {
+  const R = G.battleReveal; if (!R) return;
+  const gone = idx => { const q = idx == null ? null : G.players[idx]; return !q || q.isBot || q.eliminated || q.isConnected === false; };
+  R.ack = { att: gone(R.attIdx), def: gone(R.defIdx) };
+  R.noHuman = R.ack.att && R.ack.def;   // v1.0.257: bot vs bot / wild — nobody taps Got it, so hold the result long enough to watch
+  const seq = R.seq;
+  _diceTimer(G.roomCode, 'ack', scheduleRoomAction(G.roomCode, () => { const Q = G && G.battleReveal; if (Q && Q.seq === seq && !Q.acked) { Q.ack = { att: true, def: true }; _revealAckDone(); broadcast(); } }, BATTLE_DICE_MS.ack));
+  _revealAckDone();
+}
+function _revealAckDone() {
+  const R = G.battleReveal; if (!R || R.acked || !R.ack || !R.ack.att || !R.ack.def) return;
+  R.acked = true; _diceTimer(G.roomCode, 'ack', null);
+  const held = _revealTimers.get(G.roomCode) || []; _revealTimers.delete(G.roomCode);
+  const beat = R.noHuman ? BATTLE_DICE_MS.botView : 900;   // v1.0.257: no human → 6 s so the last strike + outcome play on the board (playtest MH4M 2026-12-10)
+  held.forEach(([c, fn, ms]) => scheduleRoomAction(c, fn, Math.max(Math.min(ms, 900), R.noHuman ? beat : 0)));   // the fight already played: move on after a short beat
+}
+function _revealAck(side) {
+  const R = G.battleReveal; if (!R || !R.done || !R.ack || R.acked) return;
+  R.ack[side] = true; _revealAckDone();
+}
+
+// arm the die that is up: absent rollers (bots, wild monster, disconnected) go after a beat, everyone else gets step ms
+function _revealArm() {
+  const R = G.battleReveal; if (!R || R.done || R.step >= R.steps.length) return;
+  const seq = R.seq, step = R.step, code = G.roomCode, side = R.steps[step].side;
+  const idx = side === 'att' ? R.attIdx : R.defIdx, q = idx == null ? null : G.players[idx];
+  const absent = !q || q.isBot || q.eliminated || q.isConnected === false;
+  R.deadline = Date.now() + (absent ? BATTLE_DICE_MS.bot + 500 : BATTLE_DICE_MS.step);
+  _diceTimer(code, 'step', scheduleRoomAction(code, () => {
+    const Q = G && G.battleReveal; if (!Q || Q.seq !== seq || Q.step !== step) return;
+    if (!_revealTap(side, true)) broadcast();
+  }, absent ? BATTLE_DICE_MS.bot + 500 : BATTLE_DICE_MS.step));
+}
+// what clients see of the reveal (never the dice still to come)
+function _revealPub(R) {
+  const revealed = {}, totals = {}; R.steps.slice(0, R.step).forEach((s, i) => { revealed[s.key] = R.dice[s.key];
+    const c = R.calcs && R.calcs[Math.floor(i / 2)]; if (c) totals[s.key] = s.key[1] === 'b' ? c.atk : c.def; });   // v1.0.241: total attack / defense for that die's strike
+  const t = R.step < R.steps.length && !(R.waitSettle && !R.released) && !R.landing ? R.steps[R.step] : null;
+  return { seq: R.seq, attIdx: R.attIdx, defIdx: R.defIdx, step: R.step, total: R.steps.length, rounds: R.rounds, shown: R.shown,
+           released: R.released, done: R.done, ack: R.ack || null, acked: !!R.acked, revealed, totals, keys: R.steps.map(s => s.key), sides: R.steps.map(s => s.side),
+           turn: t ? { side: t.side, die: t.key[1], key: t.key, round: Math.floor(R.step / 2) + 1 } : null,
+           msLeft: Math.max(0, R.deadline - Date.now()), autoMs: BATTLE_DICE_MS.step };
+}
+// the pre-fight dice view for the board preview (round 1 only), same shape as a staggered G.battleRoll
+function _revealRoll(R) {
+  const v = _revealPub(R), rv = v.revealed;
+  return { seq: R.seq, attIdx: R.attIdx, defIdx: R.defIdx, att: null, def: null, mode: 'staggered', step: R.step,
+           turn: v.turn ? { side: v.turn.side, die: v.turn.die } : null,
+           parts: { att: { b: rv.ab != null ? rv.ab : null, w: rv.aw != null ? rv.aw : null }, def: { b: rv.db != null ? rv.db : null, w: rv.dw != null ? rv.dw : null } },
+           msLeft: v.msLeft, autoMs: v.autoMs };
+}
+
 // v1.0.161: start the fight for roll `seq` (once: the board's "settled" and the fallback timer both call this)
 function _battleDiceStart(seq) {
       const Q = G && G.battleRoll; if (!Q || Q.seq !== seq || !Q.att || !Q.def || Q.go || G.phase !== 'resolve:battle') return;
       Q.go = true;
-      _diceTimer(G.roomCode, 'wait', null); _diceTimer(G.roomCode, 'auto', null);   // v1.0.162: nothing left to fire for this roll
+      _diceTimer(G.roomCode, 'wait', null); _diceTimer(G.roomCode, 'auto', null); _diceTimer(G.roomCode, 'step', null);   // v1.0.162: nothing left to fire for this roll
       _battleDice = { ab: Q.att.b, aw: Q.att.w, db: Q.def.b, dw: Q.def.w };
       G.battleRoll = null;
       const sock = { lastError: null, send() {}, readyState: 3 };

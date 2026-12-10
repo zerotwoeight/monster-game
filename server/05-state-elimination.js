@@ -34,9 +34,14 @@ function hostSkipBlockReason() {
   return null;
 }
 
+var _actTurn = null;   // v1.0.232: set by the network loop for the action being handled
 function guardTurn(ws, conn, phases, phaseMsg = 'Wrong phase') {
   if (!G || !phases.includes(G.phase)) { sendError(ws, phaseMsg); return false; }
   if (conn.playerIdx !== G.currentPlayer) { sendError(ws, 'Not your turn'); return false; }
+  if (G.pausedFor) { sendError(ws, `Game paused — waiting for ${G.pausedFor.name}`); return false; }   // v1.0.231: the pause is enforced on the server
+  // v1.0.232: phones (v0.6.30+) stamp each action with the turn they saw. A tap from an earlier turn (it landed after a
+  // host Skip or a timer moved the game on) is refused. Actions without a stamp (bots, older phones) work as before.
+  if (_actTurn != null && _actTurn !== G.turnCount) { glog(G.roomCode, `  · stale action refused (turn ${_actTurn}, now ${G.turnCount})`); sendError(ws, 'That was for an earlier turn'); return false; }
   return true;
 }
 
@@ -65,7 +70,19 @@ function serializeShopMonster(m) { return { ...monCore(m), ...monExt(m), isSpeci
 // Temple offer (always special)
 function serializeTempleMonster(m) { return { ...monCore(m), ...monSpecial(m), isSpecial:true, charm:false }; }
 
+// v1.0.239: during a staggered reveal's first round the pre-battle view is served (the battle is already resolved underneath)
 function publicState() {
+  const R = G && G.battleReveal;
+  if (R && !R.released && typeof _revealHeld !== 'undefined' && _revealHeld.has(G.roomCode)) {
+    const s = Object.assign({}, _revealHeld.get(G.roomCode));
+    s.battleRoll = _revealRoll(R); s.battleReveal = _revealPub(R); s.diceOrder = 'staggered';
+    return s;
+  }
+  const s = _publicStateCore();
+  s.battleReveal = R ? _revealPub(R) : null;
+  return s;
+}
+function _publicStateCore() {
   if (G && G.board) for (const t of G.board) { tileFortune(t); tileOmen(t); }   // v1.0.117/119: drop stale Fortune meters + Omens before export
   // Safe copy of board (summonInstance as summary)
   const board = G.board.map(t => {
@@ -171,7 +188,11 @@ function publicState() {
       ? { black: [1/3, 2/3, 1, 4/3, 5/3, 2].map(x => +x.toFixed(3)), white: [3, 1.5, 1, 0.75, 0.6, 0.5] }
       : { black: DICE_BLACK, white: DICE_WHITE },
     battleRoll: G.battleRoll ? { seq: G.battleRoll.seq, attIdx: G.battleRoll.attIdx, defIdx: G.battleRoll.defIdx, att: G.battleRoll.att, def: G.battleRoll.def,
-                                 msLeft: Math.max(0, G.battleRoll.deadline - Date.now()), autoMs: BATTLE_DICE_MS.auto } : null,
+                                 msLeft: Math.max(0, G.battleRoll.deadline - Date.now()), autoMs: G.battleRoll.mode === 'staggered' ? BATTLE_DICE_MS.step : BATTLE_DICE_MS.auto,
+                                 // v1.0.238: staggered order — mode, step (0-3), order [[side,'b'|'w']…], parts {att:{b,w},def:{b,w}} (null = not rolled yet), turn {side,die} or null
+                                 mode: G.battleRoll.mode || 'together', step: G.battleRoll.step || 0, order: G.battleRoll.order || null, parts: G.battleRoll.parts || null,
+                                 turn: (G.battleRoll.mode === 'staggered' && G.battleRoll.order && G.battleRoll.step < G.battleRoll.order.length) ? { side: G.battleRoll.order[G.battleRoll.step][0], die: G.battleRoll.order[G.battleRoll.step][1] } : null } : null,
+    diceOrder: G.diceOrder === 'staggered' ? 'staggered' : 'together',   // v1.0.238
     sanction: G.sanction || null,
     lastWheel: G.lastWheel || null,          // v1.0.117: { seq, playerIdx, pos, upright, before, after, jackpot }            // v1.0.115: { seq, playerIdx, offers, pickedPos, omenOffers, result }
     rankings: G.rankings || null,           // v1.0.113: was built in endGame() but never exported — board fell back to its own sort

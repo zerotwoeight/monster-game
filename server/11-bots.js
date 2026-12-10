@@ -94,6 +94,7 @@ function botWhoActs() {
 }
 function botMaybeSchedule() {
   if (!G || !G.players.some(p => p.isBot)) return;
+  if (G.pausedFor) return;   // v1.0.231: bots wait while the game is paused; the broadcast that ends the pause schedules them again
   // bots never see their phone notices — clear them so nothing waits on a bot
   for (const p of G.players) if (p.isBot && p.notification) { p.notification = null; p.notifQueue = []; }
   const p = botWhoActs();
@@ -160,6 +161,7 @@ function botAct(p, key) {
   catch (err) { reportCrash(`bot ${p.name} (${G.phase})`, err, code); }
   // nothing changed → try the "do nothing" choice; if that fails too, end the turn like the host's Skip
   if (rooms.get(code) !== G) return;
+  if (G.phase === 'resolve:heal_tile' && typeof _healJustDone === 'function' && _healJustDone()) return;   // v1.0.257: healed, the 800 ms hand-off is running — not stuck (log MH4M 2026-12-10)
   if (botStateKey() === key) {
     const f = _botFails.get(code);
     const n = f && f.key === key ? f.n + 1 : 1;
@@ -768,6 +770,14 @@ publicState = function () {   // eslint-disable-line no-global-assign
 const _broadcastOrig = broadcast;
 broadcast = function (extra) {   // eslint-disable-line no-global-assign
   _broadcastOrig(extra);
+  try { botMaybeSchedule(); } catch (err) { reportCrash('bot schedule', err, G && G.roomCode); }
+};
+
+// v1.0.234: previews (v1.0.232) no longer broadcast, so a bot's preview_attacker never woke it up to attack —
+// every bot battle froze. A preview now schedules the bot the same way a broadcast does.
+const _sendPreviewOrig = sendPreview;
+sendPreview = function (kind, value) {   // eslint-disable-line no-global-assign
+  _sendPreviewOrig(kind, value);
   try { botMaybeSchedule(); } catch (err) { reportCrash('bot schedule', err, G && G.roomCode); }
 };
 

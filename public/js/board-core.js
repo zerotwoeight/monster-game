@@ -1,6 +1,7 @@
-// board-core.js v0.8.5 (2026-11-26: die-landing hit effect preloaded once — perf) (v0.8.0 2026-11-21: colour tokens from img/players/Blank.svg + SG_ART loader for the user's board SVGs). Split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
+// board-core.js v0.8.22 (2026-12-04: {type:"preview"} messages patch G and call previewUpdate — server v1.0.232) (v0.8.5 2026-11-26: die-landing hit effect preloaded once — perf) (v0.8.0 2026-11-21: colour tokens from img/players/Blank.svg + SG_ART loader for the user's board SVGs). Split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
 
 'use strict';
+const SG_BOARD_VERSION = 'v0.8.39';   // v0.8.39: right-rail Mana / tiles / W-L hold through the whole staggered fight (board-render.js _battleHold). v0.8.38: formula bar sounds (board-sfx v1.4, board-battledice3d v1.17). v0.8.37: fight dice spots pinned (board-battledice3d v1.16). v0.8.36: fight-screen dice landing spots, tunable (board-battledice3d v1.15). v0.8.35: ability callouts with their strike (board-battle v0.8.35). v0.8.34: board dice back in staggered fights; callouts show totals, not % (board-battledice3d v1.14). v0.8.33: smoother slot reel, numbers hold between rounds (board-battledice3d v1.13). v0.8.32: slot-machine formula numbers (board-battledice3d v1.12). v0.8.31: formula damage counts up after the attack (board-battledice3d v1.11). v0.8.30: result held until both Got its (board-battledice3d v1.10). v0.8.29: staggered — straight into the fight screen, formula bar only there. v0.8.28: commit dim fills the board panel (board-battledice3d v1.8). v0.8.27: board dims from the attack commit (board-battledice3d v1.7). v0.8.26: live formula bar (board-battledice3d v1.6), roll pill under the cards (board-battle v0.8.26). v0.8.25: staggered reveal — fight plays round by round (board-battle v0.8.25, board-battledice3d v1.5). v0.8.24: staggered battle dice (board-battledice3d v1.4, board-battledice v1.2). v0.8.23: the one board version to bump (lobby label + error reports read it)
 
 // ─── Background image ────────────────────────────────────────────────────────────────────────────────
 const BKG_SRC = "/img/backgrounds/bkg_1140.png";
@@ -638,6 +639,22 @@ function connect(){
     if (msg.type === 'error' && !isSpectator) { _hostToast(msg.message || 'Not allowed'); return; }   // v0.6.49: host sees why an action was refused
     if (msg.type === 'error' && isSpectator && !spectatorJoined) {
       renderSpectatorJoin(msg.message || 'Room not found');
+      return;
+    }
+    // v0.8.22: phone previews (server v1.0.232) — patch the one field, redraw only what shows it
+    if (msg.type === 'preview') {
+      const ap = g => {
+        if (!g) return;
+        const v = msg.value === undefined ? null : msg.value;
+        if (msg.kind === 'landing') { if (g.pendingLanding) g.pendingLanding.previewPos = v; }
+        else if (msg.kind === 'setup') g.setupPreview = v;
+        else if (msg.kind === 'sanction') { if (g.sanction) g.sanction.previewPos = v; }
+        else if (msg.kind === 'attacker') g.pendingAttackerSummon = v;
+        else if (msg.kind === 'temple') { if (g.pendingTemple) g.pendingTemple.view = v; }
+        else if (msg.kind === 'wildcard') { if (g.wcTable) g.wcTable.view = v; }
+      };
+      ap(G); if (boardPendingG && boardPendingG !== G) ap(boardPendingG);
+      if (!boardRollAnimating && typeof previewUpdate === 'function') previewUpdate(msg.kind);
       return;
     }
     if (msg.type === 'state') {

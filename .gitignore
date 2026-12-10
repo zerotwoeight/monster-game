@@ -21,7 +21,25 @@ public/player-dice-lab-frame.html
 public/js/player-battledice.js
 # 2026-11-16: active tile panel lab (local tuning only)
 public/tile-panel-lab.html
+# 2026-12-04: Ring Lab (local tuning only)
+public/ring-lab.html
+public/js/ring-lab.js
 
 # 2026-11-18: news lives on the Railway volume (DATA_DIR), never in git
 news.json
 news-img/
+
+# Summon Showcase Lab (marketing tool, local only)
+public/summon-lab.html
+public/js/summon-lab-data.js
+
+# 2026-12-10: remaining labs / testers (local only, never deployed)
+public/battle-lab-player.html
+public/wc-icon-lab.html
+start-lab-server.bat
+public/battle-tester.html
+public/dial-lab.html
+public/js/dial-lab.js
+public/board-layout-lab.html
+public/js/board-layout-lab.js
+public/shop-lab.html

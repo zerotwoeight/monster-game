@@ -34,6 +34,7 @@ function freshGame(roomCode) {
     wcTable: null,           // v1.0.110: { seq, playerIdx, dice, pick, skipped } — drives the board's wild-card table
     skipSetup: false,        // v1.0.112: host lobby toggle — replace setup phase with Auto Setup
     battleRules: 'v3',       // v1.0.178: host lobby toggle — 'v1' (subtract formula + dice tables) or 'v3' (stat-ratio dice). v1.0.211: v1 retired, always 'v3'.
+    diceOrder: 'staggered',   // v1.0.256: staggered is the game's default (user 2026-12-09). v1.0.238: 'together' (each side rolls both dice at once) | 'staggered' (one die at a time: def ⚪ → att ⚫ → att ⚪ → def ⚫)
     battleDice: true,        // v1.0.159: host lobby toggle — battle dice (black / white) instead of the flat +0 to 3 roll
     battleRoll: null,        // v1.0.159: { seq, attIdx, defIdx, iid, att:{b,w}|null, def:{b,w}|null, deadline } while the dice are being rolled
     autoSetupRunning: false, // v1.0.112: true while autoSetup() is placing (setup actions blocked)
@@ -97,6 +98,7 @@ function resetRoom(code) {
   bumpRoomEpoch(code);
   const room = freshGame(code);
   if (old && old.hostKey) room.hostKey = old.hostKey;
+  if (old && old._stateSeq) room._stateSeq = old._stateSeq;   // v1.0.231: phones compare seq with the heartbeat — it must never go backwards on New Game / End Game
   rooms.set(code, room);
   return room;
 }
@@ -116,8 +118,12 @@ function scheduleRoomAction(roomCode, fn, ms) {
   const _r = rooms.get(roomCode);
   const gen = _r ? (_r._forfeitGen || 0) : 0;
   const epoch = roomEpoch(roomCode);   // v1.0.130 (S5)
-  return setTimeout(() => {   // v1.0.162: returns the handle so a caller can cancel a step that is no longer needed
+  const _fire = () => {
     if (roomEpoch(roomCode) !== epoch) return;   // v1.0.130: the game was reset/ended since — drop this step
+    // v1.0.231: the pause is real — while a player is disconnected nothing moves on (battle result, dice auto-roll,
+    // bot steps). Check again every second; it runs once the player rejoins or the host removes them.
+    const _rp = rooms.get(roomCode);
+    if (_rp && _rp.pausedFor && _rp.phase !== 'lobby' && _rp.phase !== 'game_over') { setTimeout(_fire, 1000); return; }
     inRoom(roomCode, () => {   // v1.0.140 (L1)
       if (!G) return;
       if ((G._forfeitGen || 0) !== gen) return;
@@ -127,7 +133,8 @@ function scheduleRoomAction(roomCode, fn, ms) {
       catch (err) { reportCrash('timer step', err, roomCode); }   // v1.0.134
       glog(roomCode, `⏱ timer ${fn.name || 'step'} (after ${ms}ms) · ${Date.now() - _t0}ms${_bsum()}`);   // v1.0.135
     });
-  }, ms);
+  };
+  return setTimeout(_fire, ms);   // v1.0.162: returns the handle so a caller can cancel a step that is no longer needed (a deferred re-check while paused is not cancellable; the epoch / forfeit / caller checks still guard it)
 }
 
 function addPlayer(name, color, starterSet) {

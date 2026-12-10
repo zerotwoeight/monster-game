@@ -377,6 +377,8 @@ function serveStatic(req, res) {
     // art/audio can be cached for a day.
     const cache = (ext === '.html' || ext === '.js' || ext === '.css' || ext === '.json') ? 'no-cache' : 'public, max-age=86400';
     res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': cache });
+    // v1.0.233: every ?v= cache tag in a page follows SERVER_VERSION — no hand-edited tags in board.html / player.html / labs
+    if (ext === '.html') { res.end(data.toString('utf8').replace(/\?v=[0-9][0-9.]*/g, '?v=' + String(SERVER_VERSION).replace(/^v/, ''))); return; }
     res.end(data);
   });
 }
@@ -471,6 +473,21 @@ function broadcast(extra = {}) {
   _bstat.n++; _bstat.ms += Number(process.hrtime.bigint() - _bt0) / 1e6;   // v1.0.135
   // Persist (debounced)
   saveState();
+}
+
+// v1.0.232: previews (which tile / card the current player is looking at). The value is stored in G as before, so a
+// refresh or a late joiner still sees it in the next full state, but only this small message goes out: to screens
+// with no seat (host board, spectators, Desktop Mode WATCH). Phones never show other players' previews. No disk save.
+function sendPreview(kind, value) {
+  if (!G) return;
+  if (rooms.get(G.roomCode) !== G) return;
+  G.lastActivityAt = Date.now();
+  const msg = JSON.stringify({ type: 'preview', kind, value: value === undefined ? null : value });
+  for (const [socket, conn] of clients) {
+    if (socket.destroyed || conn.roomCode !== G.roomCode) continue;
+    if (conn.playerIdx !== null && conn.playerIdx !== undefined) continue;
+    wsSend(socket, msg); _bstat.bytes += msg.length;
+  }
 }
 
 // v1.0.230: heartbeat for phones — every 4 s each player socket gets {type:'hb', seq}. The phone reconnects itself
@@ -577,6 +594,7 @@ server.on('upgrade', (req, socket, head) => {
 
       // v1.0.140 (L1): run the handler inside this connection's room only (a join / board_connect may switch it)
       const _at0 = process.hrtime.bigint(); _bstat = { n: 0, bytes: 0, ms: 0 };
+      _actTurn = (!conn.isBoard && Number.isInteger(data.turn)) ? data.turn : null;   // v1.0.232: the turn this tap was made on (guardTurn)
       let _gotCode = null;
       inRoom(conn.roomCode, () => {
         try {
@@ -587,6 +605,7 @@ server.on('upgrade', (req, socket, head) => {
         }
         _gotCode = G && G.roomCode;
       });
+      _actTurn = null;
       // v1.0.135: live log line for the action (client_perf / client_error log themselves)
       if (action !== 'client_perf' && action !== 'client_error' && action !== 'client_review') {
         const _code = conn.roomCode || _gotCode;

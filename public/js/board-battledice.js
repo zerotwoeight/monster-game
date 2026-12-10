@@ -1,4 +1,4 @@
-// board-battledice.js v1.1 (2026-11-15, board v0.7.6): Rolling… sits under the name, absolute, no layout shift · v1.0 (2026-11-14, board v0.6.94, server v1.0.159) — BATTLE DICE on the board.
+// board-battledice.js v1.2 (2026-12-08, board v0.8.24: staggered label — 'Rolling attack… / Waiting…') · v1.1 (2026-11-15, board v0.7.6): Rolling… sits under the name, absolute, no layout shift · v1.0 (2026-11-14, board v0.6.94, server v1.0.159) — BATTLE DICE on the board.
 // Each player rolls a black die (the hit they deal) and a white die (the hit they take). While they roll, the
 // dice sit under the two cards in the battle preview; in the fight they ride beside the names with their modifiers.
 // Self-contained: wraps render() to add the dice after each redraw; board-battle.js calls _bdFight() for the fight.
@@ -40,13 +40,15 @@
     const a = document.querySelector('.bs-prev-att'), d = document.querySelector('.bs-prev-def'); if (!a || !d) return;
     [['att', a], ['def', d]].forEach(([side, host]) => {
       const box = document.createElement('div'); box.className = 'bd-prev';
-      box.innerHTML = pairHtml(R[side], 34, true) + (R[side] ? '' : `<div style="font:600 10px Inter,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#a99fe0;margin-top:4px;text-align:center">Rolling…</div>`);
+      const stg = R.mode === 'staggered';   // v1.2: staggered — say whose die is up
+      const lbl = stg ? (R.turn ? (R.turn.side === side ? `Rolling ${R.turn.die === 'b' ? 'attack' : 'defense'}…` : 'Waiting…') : '') : (R[side] ? '' : 'Rolling…');
+      box.innerHTML = pairHtml(stg ? (R.parts && R.parts[side]) : R[side], 34, true) + (lbl ? `<div style="font:600 10px Inter,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:${stg && R.turn && R.turn.side === side ? '#ffd77a' : '#a99fe0'};margin-top:4px;text-align:center">${lbl}</div>` : '');
       // v1.1: sits under the player's name, out of the layout (absolute), so cards and names never move when it comes and goes
       const col = host.parentElement, name = host.nextElementSibling;
       if (getComputedStyle(col).position === 'static') col.style.position = 'relative';
       box.style.cssText = 'position:absolute;left:-20px;right:-20px;top:100%;margin-top:2px;pointer-events:none;';
       col.insertBefore(box, name ? name.nextSibling : null);
-      if (R[side]) tumble(box, R.seq + '|' + side);
+      if (R[side] && R.mode !== 'staggered') tumble(box, R.seq + '|' + side);
       else { try { box.querySelectorAll('.bd-die').forEach(el => el.animate([{ opacity: .45 }, { opacity: 1 }, { opacity: .45 }], { duration: 900, iterations: Infinity })); } catch (e) {} }
     });
   }

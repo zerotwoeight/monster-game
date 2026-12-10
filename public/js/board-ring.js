@@ -92,7 +92,8 @@ const BoardRing = (function () {
     })(last);
   }
 
-  if (typeof render === 'function') {
+  if (typeof afterRender === 'function') afterRender(attach);   // board v0.8.23
+  else if (typeof render === 'function') {   // older pages (labs) without afterRender
     const _r = render;
     render = function () { const out = _r.apply(this, arguments); try { attach(); } catch (e) {} return out; };
   }

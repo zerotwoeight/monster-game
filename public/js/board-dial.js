@@ -429,7 +429,8 @@ const BoardDial = (function () {
   }
 
   // render() hook + a watch for the die landing (render doesn't run while it tumbles)
-  if (typeof render === 'function') {
+  if (typeof afterRender === 'function') afterRender(sync);   // board v0.8.23
+  else if (typeof render === 'function') {   // older pages (labs) without afterRender
     const _r = render;
     render = function () { const out = _r.apply(this, arguments); try { sync(); } catch (e) { console.warn('dial sync', e); } return out; };
   }

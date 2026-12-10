@@ -113,6 +113,7 @@ function startShopPhase() {
   G.lastBattle = null;    // clear battle result so it doesn't persist across turns
   G.pendingAttackerSummon = null; // clear attacker preview
   G.battleRoll = null;            // v1.0.159
+  _revealClear();                 // v1.0.239
 
   // Round 1 grace period — summons placed during setup shouldn't immediately earn;
   // mana generation starts from round 2 onward (turnCount >= playerCount)

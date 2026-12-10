@@ -42,7 +42,8 @@ const HOME_ATK_BONUS = 1.15;
 // Battle Charm, Ambush and the rest. Tables tuned in /battle-tester.html; set while a battle resolves.
 const DICE_BLACK = [0.5, 0.9, 1.0, 1.1, 1.2, 1.5];     // roll 1 Glancing … 6 Critical
 const DICE_WHITE = [1.25, 1.1, 1.0, 0.9, 0.8, 0.6];    // roll 1 Exposed … 6 Braced (damage taken)
-const BATTLE_DICE_MS = { auto: 12000, show: 1700, bot: 900, wait: 8000 };   // tap window · pause to show the dice before the fight (no board) · bot / absent players roll after · v1.0.161: longest wait for the board's "dice settled"
+const BATTLE_DICE_MS = { auto: 12000, show: 1700, bot: 900, wait: 8000, step: 10000, reveal: 4500, land: 2400, ack: 60000, botView: 6000 };   // v1.0.257: botView = result hold when no human is in the fight   // v1.0.247: ack = longest wait for both Got it taps   // v1.0.246: land = beat after a round's last die before the board strikes (phone tumble 1.15 s + total)   // v1.0.239: reveal = longest wait for the board to land round 1's dice   // v1.0.238: step = staggered tap window per die   // tap window · pause to show the dice before the fight (no board) · bot / absent players roll after · v1.0.161: longest wait for the board's "dice settled"
+let _strikeRec = null, _lastCalc = null;   // v1.0.240: _lastCalc = the last v3 strike's {atk, def, dmg} formula amounts   // v1.0.239: [{by:'att'|'def', dmg, attHp, defHp, flurry?}] — each strike of the battle being resolved (staggered reveal)
 let _battleDice = null;   // { ab, aw, db, dw } for the battle being resolved, else null (flat roll)
 function doStrike(attacker, defender, tile, nullify = false, bonusRun = false, monoBuff = false, homeAtk = false) {
   // v1.0.129: homeAtk = the defender is striking, so the one being hit is the visiting attacker —
@@ -122,6 +123,12 @@ function _doStrikeV3(attacker, defender, tile, nullify, bonusRun, monoBuff, home
   if (attacker._shackled) { dmg = Math.round(dmg * 0.5); fxM(attacker, 'Shackled Will (Omen)', 'Counter-strike deals half damage', '½ dmg', 'bad'); }
   if (attacker._fortuneCounter) { const fc = attacker._fortuneCounter; dmg = Math.round(dmg * (1 + fc.pct)); fxM(attacker, `${fc.name} counter`, `Counter-strike +${Math.round(fc.pct * 100)}%`, `+${Math.round(fc.pct * 100)}%`, 'good'); }
   if (monoBuff) { dmg = Math.round(dmg * 1.20); log(`⭐ Mono-Element Mastery! ${attacker.name} strikes for +20% damage`); fxM(attacker, 'Mono-Element Mastery', 'All one element: +20% damage', '+20%', 'good'); }
+  // v1.0.240: the formula the phones show — 50 × ATK amount ÷ DEF amount = damage, with every damage buff folded into the ATK amount
+  { const fin = Math.max(1, dmg), g = Math.round(guard * 10) / 10 || 1;
+    const pw = Math.round(power * 100) / 100;   // no buff changed the hit → the real ATK amount; else the buffs are folded in
+    let a = Math.max(1, Math.round(50 * pw / g)) === fin ? pw : Math.round(fin * g / 50 * 10) / 10;
+    if (Math.max(1, Math.round(50 * a / g)) !== fin) a = Math.round(fin * g / 50 * 100) / 100;
+    _lastCalc = { atk: a, def: g, dmg: fin }; }
   return Math.max(1, dmg);
 }
 
@@ -134,7 +141,7 @@ function _doStrikeV3(attacker, defender, tile, nullify, bonusRun, monoBuff, home
 let _fx = null, _fxAttM = null, _fxDefM = null;
 let _rattleBy = null;   // v1.0.132: who played the Rattle that's going off in this battle
 function fx(side, name, text, value, tone) {
-  if (_fx) _fx.push({ side, name, text, value: value == null ? '' : String(value), tone: tone || 'good' });
+  if (_fx) _fx.push({ side, name, text, value: value == null ? '' : String(value), tone: tone || 'good', strike: _strikeRec ? _strikeRec.length : null });   // v1.0.252: strike = which strike it belongs to (0 = before / during the first; = strikes.length → after the fight)
 }
 // Record against whichever battle monster `m` is (works inside doStrike/resolveBattle)
 function fxM(m, name, text, value, tone) {
@@ -174,6 +181,9 @@ function _disarmHit(m, dmg) {
   return 0;
 }
 function resolveBattle(attackerM, defenderM, tile, rattled = false) {
+  const _calcBy = new Map();   // v1.0.240: striker → its latest strike's formula amounts
+  const _calcStrike = (a, ...rest) => { _lastCalc = null; const d = doStrike(a, ...rest); _calcBy.set(a, _lastCalc); return d; };
+  const _calcOf = m => _calcBy.get(m) || null;
   const nullify = false; // Arcane Arbiter now has Chaos Flux instead of Nullify
 
   // ── PRE-STRIKE ABILITIES ────────────────────────────────────────────────────
@@ -207,13 +217,14 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
   let stormtalonPreemptiveKilled = false;
   let stormtalonPreemptiveDmg = 0;
   if (defenderM.id === 'stormtalon') {
-    stormtalonPreemptiveDmg = doStrike(defenderM, attackerM, tile, nullify, false, false, true);   // v1.0.128 home ATK
+    stormtalonPreemptiveDmg = _calcStrike(defenderM, attackerM, tile, nullify, false, false, true);   // v1.0.128 home ATK
     // v1.0.211: the first strike REPLACES Stormtalon's counter-strike (it used to get both), so Fortify cuts it.
     if (attackerM._fortify) { stormtalonPreemptiveDmg = Math.round(stormtalonPreemptiveDmg * 0.60); attackerM._fortify = false; log(`🃏 Fortify! damage reduced 40%`); fxM(attackerM, 'Fortify (Wild Card)', 'Counter damage reduced 40%', '−40%', 'good'); }
     stormtalonPreemptiveDmg = _shieldHit(attackerM, _disarmHit(defenderM, stormtalonPreemptiveDmg));   // v1.0.151
     attackerM.hp -= stormtalonPreemptiveDmg;
     log(`⚡ Lightning Strike (pre-emptive): Stormtalon strikes first! Deals ${stormtalonPreemptiveDmg} to ${attackerM.name} (now ${attackerM.hp}/${attackerM.maxHp} HP)`);
     fxM(defenderM, 'Lightning Strike', `Struck first for ${stormtalonPreemptiveDmg} damage`, `${stormtalonPreemptiveDmg} dmg`, 'good');
+    if (_strikeRec) _strikeRec.push({ calc: _calcOf(defenderM), by: 'def', dmg: stormtalonPreemptiveDmg, attHp: Math.max(0, attackerM.hp), defHp: Math.max(0, defenderM.hp) });   // v1.0.239
     if (attackerM.hp <= 0) {
       stormtalonPreemptiveKilled = true;
       log(`⚡ Lightning Strike: Stormtalon's pre-emptive strike KILLED ${attackerM.name} — attacker cannot retaliate!`);
@@ -229,7 +240,7 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
   // Skip attacker's strike if Stormtalon (defender) pre-emptively killed the attacker
   let atkDmg = 0;
   if (!stormtalonPreemptiveKilled) {
-    atkDmg = doStrike(attackerM, defenderM, tile, nullify);
+    atkDmg = _calcStrike(attackerM, defenderM, tile, nullify);
   } else {
     // attacker already dead from Stormtalon pre-emptive — no strike
     atkDmg = 0;
@@ -301,6 +312,8 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
   // Nightshard — Soul Siphon: on kill, steal 4✦ from defeated monster's owner (handled in _applyBattleOutcome)
   // No counter skip for Nightshard anymore
 
+  let _countered = false, _flurried = null;   // v1.0.239
+  if (_strikeRec && !stormtalonPreemptiveKilled) _strikeRec.push({ calc: _calcOf(attackerM), by: 'att', dmg: actualAtkDmg, attHp: Math.max(0, attackerM.hp), defHp: Math.max(0, defenderM.hp) });   // v1.0.239: first strike (+ its reactive checks)
   if (isV3() && defenderM.hp > 0 && defenderM.atk <= 0) log(`${defenderM.name} has no ATK — no counter-strike`);   // v1.0.178: Support
   if (defenderM.hp > 0 && !stormtalonKilledDefender && !stormtalonPreemptiveKilled && !(isV3() && defenderM.atk <= 0)) {
     const defBonus = bonusTileSet().has(tile.pos);
@@ -309,6 +322,7 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
     // v1.0.211: a defending Stormtalon already struck first — that strike replaces its counter-strike
     if (defenderM.id === 'stormtalon') log(`⚡ Lightning Strike: Stormtalon already struck first — no counter-strike`);
     if (defenderM.id !== 'stormtalon') {
+    _countered = true;   // v1.0.239
     // Radiant Lancer defending — Piercing Light on counter-strike too (30% of attacker DEF)
     let counterPierceRestore = 0;
     if (defenderM.id === 'radiant_lancer') {
@@ -321,12 +335,12 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
     if (rattled) {
       const savedAtk = defenderM.atk;
       defenderM.atk = isV3() ? defenderM.atk * 0.5 : Math.floor(defenderM.atk * 0.5);
-      defDmg = doStrike(defenderM, attackerM, tile, nullify, defBonus, defMonoBuff, true);   // v1.0.128 home ATK
+      defDmg = _calcStrike(defenderM, attackerM, tile, nullify, defBonus, defMonoBuff, true);   // v1.0.128 home ATK
       defenderM.atk = savedAtk;
       log(`🃏 Rattle! ${defenderM.name} fights at half ATK`);
       fxM(defenderM, 'Rattle (Wild Card)', `${defenderM.name} countered at half ATK${_rattleBy ? ` — courtesy of ${_rattleBy}` : ''}`, '½ ATK', 'bad');
     } else {
-      defDmg = doStrike(defenderM, attackerM, tile, nullify, defBonus, defMonoBuff, true);   // v1.0.128 home ATK
+      defDmg = _calcStrike(defenderM, attackerM, tile, nullify, defBonus, defMonoBuff, true);   // v1.0.128 home ATK
     }
 
     // Restore counter Piercing Light
@@ -378,14 +392,19 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
       fxM(attackerM, 'Last Rite', `Survived a lethal blow at ${BV(15, 30)} HP`, `${BV(15, 30)} HP`, 'good');
     }
 
+    if (_strikeRec && _countered) _strikeRec.push({ calc: _calcOf(defenderM), by: 'def', dmg: defDmg, attHp: Math.max(0, attackerM.hp), defHp: Math.max(0, defenderM.hp) });   // v1.0.239: counter-strike (+ its reactive checks)
     // v1.0.151: Flurry — the attacker strikes again after the counter, if both are still standing
     if (attackerM._flurry && attackerM.hp > 0 && defenderM.hp > 0) {
       if (attackerM._flurryAmbush) attackerM._ambush = true;   // Ambush boosts both strikes
-      let extra = doStrike(attackerM, defenderM, tile, nullify);
+      const _fd = _battleDice && _battleDice.fb ? { ab: _battleDice.ab, dw: _battleDice.dw } : null;   // v1.0.239: staggered Flurry has its own dice (fb / fw)
+      if (_fd) { _battleDice.ab = _battleDice.fb; _battleDice.dw = _battleDice.fw; }
+      let extra;
+      try { extra = _calcStrike(attackerM, defenderM, tile, nullify); } finally { if (_fd) { _battleDice.ab = _fd.ab; _battleDice.dw = _fd.dw; } }
       extra = _shieldHit(defenderM, extra);
       defenderM.hp -= extra;
       actualAtkDmg += extra;
       log(`⚔️ Flurry! ${attackerM.name} strikes again for ${extra}`);
+      _flurried = { dmg: extra };   // v1.0.239
       fxM(attackerM, 'Flurry (Wild Card)', `Struck a second time for ${extra} damage`, `+${extra} dmg`, 'good');
       if (attackerM.id === 'death_knight' && extra > 0 && defenderM.hp > 0 && Math.random() < DEATH_SENTENCE_CHANCE) {
         defenderM.hp = 0;
@@ -410,6 +429,8 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
       }
     }
   }
+
+  if (_strikeRec && _flurried) _strikeRec.push({ calc: _calcOf(attackerM), by: 'att', dmg: _flurried.dmg, attHp: Math.max(0, attackerM.hp), defHp: Math.max(0, defenderM.hp), flurry: true });   // v1.0.239: Flurry (+ its reactive checks)
 
   // Ancient Oak — Overgrowth: when Ancient Oak is attacked (as defender), reset stationedTurns
   if (defenderM.id === 'ancient_oak' && defenderM.abilityData) {

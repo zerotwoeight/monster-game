@@ -137,17 +137,21 @@ function endSanctionTurn(result) {
 // v1.0.118: Sacrifice / Redeem / Wheel (and Omens later) are revealed on the board first.
 // The turn waits in sanction:reveal until the board says it's done (or a safety timer fires).
 const SANCTION_REVEAL_MAX_MS = 9000;
+const _sxRevealTimers = new Map();   // v1.0.236: room code → backup timer handle (kept out of G so it isn't saved)
+function _clearSanctionRevealTimer(code) { const h = _sxRevealTimers.get(code); if (h) { clearTimeout(h); _sxRevealTimers.delete(code); } }
 function startSanctionReveal(result) {
   G.sanction.result = result;
   G.sanction.revealSeq = (G.sanction.revealSeq || 0) + 1;
   G.phase = 'sanction:reveal';
   const code = G.roomCode, seq = G.sanction.seq, rseq = G.sanction.revealSeq;
-  scheduleRoomAction(code, () => {
+  _clearSanctionRevealTimer(code);
+  _sxRevealTimers.set(code, scheduleRoomAction(code, () => {
+    _sxRevealTimers.delete(code);
     if (G.phase === 'sanction:reveal' && G.sanction && G.sanction.seq === seq && G.sanction.revealSeq === rseq) {
       log('⏱ Sanction reveal timed out — moving on');
       advanceTurn();
     }
-  }, SANCTION_REVEAL_MAX_MS);
+  }, SANCTION_REVEAL_MAX_MS));
   broadcast();
 }
 

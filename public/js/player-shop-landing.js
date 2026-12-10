@@ -441,6 +441,7 @@ function renderShop() {
   const turnKey = G.round + ':' + G.turnCount + ':' + G.currentPlayer;
   if (_sf.turn !== turnKey) {
     _sf.turn = turnKey;
+    _shopOpenAt = Date.now();   // v0.6.32: tap guard starts on a new shop visit
     _sf.tab = myHand.length >= 5 ? 'sell' : 'buy';
     _sf.focus = { buy: Math.floor(((G.shopOffers || []).length - 1) / 2), sell: Math.floor((myHand.length - 1) / 2) };
   }
@@ -477,9 +478,10 @@ function renderShop() {
   selectedIid = null;
   const ab = document.getElementById('action-bar');
   ab.classList.add('visible');
-  ab.innerHTML = `<button class="action-btn secondary sf-skip" onclick="${sh ? 'shopSkipTap(this)' : "send('skip_shop')"}">${sh ? `Skip · +${sh.kind === 'patronage' ? 8 : 3}✦` : 'Skip'}</button>
-    <button class="action-btn primary sf-buy" id="sf-buy" onclick="_sfQuickAct()"></button>`;
+  ab.innerHTML = `<button class="action-btn secondary sf-skip" onclick="if(_shopGuard())return;${sh ? 'shopSkipTap(this)' : "send('skip_shop')"}">${sh ? `Skip · +${sh.kind === 'patronage' ? 8 : 3}✦` : 'Skip'}</button>
+    <button class="action-btn primary sf-buy" id="sf-buy" onclick="if(_shopGuard())return;_sfQuickAct()"></button>`;
   _sfBtn();
+  _shopArm(ab);
 }
 // v0.6.19: quick Buy / Sell next to Skip — acts on the card in front, no detail sheet needed
 function _sfBtn() {
@@ -525,7 +527,7 @@ function _sfBuild() {
   }).join('');
   stage.querySelectorAll('.sf-card').forEach(c => c.onclick = (e) => {
     e.stopPropagation();
-    if (_sfSwiped) return;
+    if (_sfSwiped || _shopGuard()) return;
     const i = +c.dataset.i;
     if (i === _sf.focus[_sf.tab]) openShopDetail(_sf.tab, i); else shopFocus(i);
   });
@@ -659,6 +661,21 @@ function _fanLayout(stageId, instant) {
   const cnt = document.getElementById(stageId + '-count');
   const m = items[f];
   if (cnt) cnt.innerHTML = m ? `<b>${m.name}</b> · ${f + 1} of ${n}` : '';
+}
+
+// v0.6.32: tap guard — the Shop opens right where the Contest bar was (Skip under Skip), so a
+// double tap on Contest Skip skipped the Shop too (playtest 2026-12-04, JDOGG, 0.9 s apart).
+// Taps are ignored for SHOP_TAP_GUARD ms after a new shop visit opens; the buttons fade in meanwhile.
+const SHOP_TAP_GUARD = 700;
+let _shopOpenAt = 0;
+function _shopGuard() { return Date.now() - _shopOpenAt < SHOP_TAP_GUARD; }
+function _shopArm(ab) {
+  const left = SHOP_TAP_GUARD - (Date.now() - _shopOpenAt);
+  if (left <= 0) return;
+  ab.querySelectorAll('.action-btn').forEach(b => {
+    b.style.transition = 'none'; b.style.opacity = '.4';
+    setTimeout(() => { b.style.transition = 'opacity .2s'; b.style.opacity = ''; }, left);
+  });
 }
 
 // v0.5.60: skipping with a Bargain / Patronage active takes two taps
@@ -1097,13 +1114,22 @@ function renderStalemate() {
   }
   _contestBar(hasHand);
 }
+// v0.6.32: one tap only — after Skip or Contest both buttons lock for this turn
+let _contestLock = -1;
+function _contestTap(fight) {
+  if (_contestLock === G.turnCount) return;
+  _contestLock = G.turnCount;
+  document.querySelectorAll('#action-bar .action-btn').forEach(b => { b.disabled = true; b.style.opacity = '.4'; });
+  if (fight) { _contestTurn = G.turnCount; doStalemateFight(); } else doStalemateContinue();
+}
 function _contestBar(hasHand) {
   const ab = document.getElementById('action-bar');
   ab.classList.add('visible');
+  const off = _contestLock === G.turnCount ? ' disabled style="opacity:.4"' : '';
   ab.innerHTML = hasHand
-    ? `<button class="action-btn secondary" onclick="doStalemateContinue()">Skip</button>
-       <button class="action-btn primary" onclick="_contestTurn=G.turnCount;doStalemateFight()">⚔️ Contest</button>`
-    : `<button class="action-btn primary" onclick="doStalemateContinue()">Skip</button>`;
+    ? `<button class="action-btn secondary"${off} onclick="_contestTap(false)">Skip</button>
+       <button class="action-btn primary"${off} onclick="_contestTap(true)">⚔️ Contest</button>`
+    : `<button class="action-btn primary"${off} onclick="_contestTap(false)">Skip</button>`;
 }
 function _contestDetail() {
   const me = G.players[myIdx], sd = G.stalemateData || {}, t = G.board[sd.tilePos ?? me.position];

@@ -1,4 +1,4 @@
-// board-battle.js v0.8.10 (2026-11-28: type callouts read Strong / Weak, no multiplier) · v0.8.9 (2026-11-28: the damage number shows the REAL hit (lastBattle.atkDmgRaw / defDmgRaw); HP bars still use the capped value) · v0.8.8 (2026-11-28: OVERKILL! under the damage number when server v1.0.179 flags a hit ≥ 2× the target's HP; damage is capped at its HP) · v0.6.99 (2026-11-15): _bdStrike hooks for 3D battle dice callouts (no-op unless board-battledice3d.js is loaded). board-battle.js: split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
+// board-battle.js v0.8.35 (2026-12-08: staggered — ability callouts show with the strike they belong to (lastBattle.effects[].strike), the rest after the fight) · v0.8.29 (2026-12-08: staggered — the fight screen opens on Attack and every strike, the first too, waits for its round's dice) · v0.8.26 (2026-12-08: the "Ann rolls defense…" pill sits under the cards, clear of them) · v0.8.25 (2026-12-08: STAGGERED REVEAL — when lb.reveal matches G.battleReveal the fight plays one strike per round from lb.strikes and waits between strikes for the next two dice ("Ann rolls defense…"); tap-to-skip is off until the last round) · v0.8.10 (2026-11-28: type callouts read Strong / Weak, no multiplier) · v0.8.9 (2026-11-28: the damage number shows the REAL hit (lastBattle.atkDmgRaw / defDmgRaw); HP bars still use the capped value) · v0.8.8 (2026-11-28: OVERKILL! under the damage number when server v1.0.179 flags a hit ≥ 2× the target's HP; damage is capped at its HP) · v0.6.99 (2026-11-15): _bdStrike hooks for 3D battle dice callouts (no-op unless board-battledice3d.js is loaded). board-battle.js: split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
 // ─── Battle hit animation helpers ───────────────────────────────────────────────────────────
 
 function playCardHitAnim(cardEl, animFile) {
@@ -226,7 +226,9 @@ async function runBattleAnimation(lb, attPlayer, defPlayer, overlay) {
   const attFxCol = overlay.querySelector('#baAttFx');
   const defFxCol = overlay.querySelector('#baDefFx');
   let fxShown = 0;
+  const _fxSeen = new Set();   // v0.8.35: staggered fights show an effect with its own strike, so never twice
   function showFx(e, animate) {
+    if (!e || _fxSeen.has(e)) return; _fxSeen.add(e);
     const col = e.side === 'att' ? attFxCol : defFxCol;
     if (!col) return;
     col.insertAdjacentHTML('beforeend', battleFxRow(e));
@@ -236,7 +238,9 @@ async function runBattleAnimation(lb, attPlayer, defPlayer, overlay) {
   function showAllFx() { while (fxShown < fxList.length) showFx(fxList[fxShown++], false); }
 
   let skipped = false;
+  const _rvLive = () => { const R = typeof G !== 'undefined' && G && G.battleReveal; return !!(R && lb.reveal != null && R.seq === lb.reveal && !R.done); };   // v0.8.25
   function showFinal() {
+    if (_rvLive()) return;   // v0.8.25: no skipping ahead while dice are still to be rolled
     skipped = true;
     if (S.impact) { try { [attCard, defCard, attFxCol, defFxCol].forEach(c => c && c.getAnimations().forEach(a => a.cancel())); } catch (e) {} }   // v0.6.89: drop held poses (v0.6.97: and moved callouts)
     if (attCrumbles) attCard.style.opacity = '0';
@@ -329,12 +333,36 @@ async function runBattleAnimation(lb, attPlayer, defPlayer, overlay) {
   // death by element / winner steps up → outcome. Reduced effects keeps the plain beats below.
   let _reduced = false;
   try { _reduced = (window.BoardFX && BoardFX.level === 'reduced') || matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+  const _rvOn = lb.reveal != null && Array.isArray(lb.strikes) && lb.strikes.length;   // v0.8.25: staggered reveal plays the strike list round by round
+  if (_rvOn) _reduced = false;
   if (S.impact && !_reduced) {
     const TS = S.timeScale > 0 ? S.timeScale : 1, T = ms => Math.max(1, ms * TS), W = ms => wait(T(ms));
     const k = (overlay.getBoundingClientRect().width / overlay.offsetWidth) || 1;
     const A = { card: attCard, dmgEl: attDmg, m: lb.attM, dir: 1,  col: (attPlayer && attPlayer.color) || '#ffb43c' };
     const D = { card: defCard, dmgEl: defDmg, m: lb.defM, dir: -1, col: (defPlayer && defPlayer.color) || '#648cff' };
-    const strikes = stormtalonDefending ? [[D, A, lb.defDmg], [A, D, lb.atkDmg]] : [[A, D, lb.atkDmg], [D, A, lb.defDmg]];
+    const strikes = _rvOn ? lb.strikes.map(r => r.by === 'att' ? [A, D, r.dmg, r.defHp, r] : [D, A, r.dmg, r.attHp, r])   // v0.8.25
+      : stormtalonDefending ? [[D, A, lb.defDmg], [A, D, lb.atkDmg]] : [[A, D, lb.atkDmg], [D, A, lb.defDmg]];
+    // v0.8.25: between rounds — a caption in the arena says who rolls, and the fight waits for G.battleReveal.shown
+    let _cap = null;
+    function rvCaption(txt) {
+      if (!txt) { if (_cap) { _cap.remove(); _cap = null; } return; }
+      if (!_cap) { _cap = document.createElement('div'); _cap.style.cssText = "position:absolute;left:50%;top:80%;transform:translateX(-50%);z-index:8;padding:8px 18px;border-radius:999px;background:rgba(12,10,22,.86);border:1px solid #6b62b8;color:#ffd77a;font:700 18px Inter,sans-serif;letter-spacing:.04em;white-space:nowrap;pointer-events:none"; arena.appendChild(_cap);
+        try { const ar = arena.getBoundingClientRect(), cr = attCard.getBoundingClientRect(), kk = (ar.width / arena.offsetWidth) || 1;   // v0.8.26: just under the cards
+          _cap.style.top = Math.round((Math.max(cr.bottom, defCard.getBoundingClientRect().bottom) - ar.top) / kk + 34) + 'px'; } catch (e) {}
+        _cap.animate([{ opacity: 0, transform: 'translateX(-50%) translateY(-6px)' }, { opacity: 1, transform: 'translateX(-50%)' }], { duration: 220, fill: 'backwards' }); }
+      if (_cap.textContent !== txt) _cap.textContent = txt;
+    }
+    async function rvGate(need) {   // wait until `need` strikes are revealed (or the whole fight, need = Infinity)
+      if (!_rvOn) return;
+      for (;;) {
+        const R = typeof G !== 'undefined' && G && G.battleReveal;
+        if (!R || R.seq !== lb.reveal || R.done || R.shown >= need) break;
+        const t = R.turn, who = t ? (G.players.find(q => q.idx === (t.side === 'att' ? R.attIdx : R.defIdx)) || null) : null;
+        rvCaption(t ? `${who ? who.name : 'The wild monster'} rolls ${t.die === 'w' ? 'defense ⚪' : 'attack ⚫'}…` : '');
+        await wait(150); if (skipped) return;
+      }
+      rvCaption('');
+    }
     const hitF = d => S.lungeByDamage ? Math.max(.6, Math.min(1.7, d / 28)) : 1;
     const numF = d => S.dmgByDamage ? Math.max(.7, Math.min(1.6, .7 + d / 50)) : 1;
 
@@ -496,6 +524,17 @@ async function runBattleAnimation(lb, attPlayer, defPlayer, overlay) {
 
     // the strikes: each side is hit at most once, so the HP after a strike is that fighter's final HP
     let n = 0;
+    if (_rvOn) {   // v0.8.25: one strike per round, waiting for each round's dice
+      for (let i = 0; i < strikes.length; i++) {
+        const [from, to, dmg, hpAfter, rec] = strikes[i];
+        await rvGate(i + 1); if (skipped) return; if (i) { await W(S.betweenMs); if (skipped) return; }   // v0.8.29: round 1 waits too
+        try { if (window._bdStrike) _bdStrike(overlay, rec.flurry ? 'flurry' : (from === A ? 'att' : 'def')); } catch (e) {}
+        for (const e of fxList) if (e && (e.strike === i || (i === 0 && e.strike == null))) { showFx(e, true); await W(260); if (skipped) return; }   // v0.8.35: abilities show with the strike they change (Piercing Light, Charm, Home Ground…)
+        try { const el = to.dmgEl, tn = el && el.firstChild; if (tn && tn.nodeType === 3) tn.nodeValue = '-' + dmg; if (el && rec !== strikes[strikes.length - 1][4]) { const ok = el.querySelector('div'); if (ok) ok.style.display = 'none'; } else if (el) { const ok = el.querySelector('div'); if (ok) ok.style.display = ''; } } catch (e) {}
+        await strike(from, to, dmg, hpAfter); if (skipped) return;
+      }
+      await rvGate(Infinity); if (skipped) return;
+    } else
     for (const [from, to, dmg] of strikes) {
       if (!(dmg > 0)) continue;
       if (n === 1 && from.m.hp <= 0 && !stormtalonDefending && lb.outcome !== 'mutual') continue;

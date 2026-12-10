@@ -150,6 +150,8 @@ let desktopMode = false; // desktop mode — splits view into board iframe (left
 const soloCode = (() => { const s = new URLSearchParams(location.search).get('solo') || ''; return /^[A-Za-z0-9]{4}$/.test(s) ? s.toUpperCase() : null; })();
 if (soloCode) { joinCode = soloCode; desktopMode = true; }
 
+const SG_PLAYER_VERSION = 'v0.6.43';   // v0.6.43: phones not in the fight wait for the board (holding screen while the rounds play, result 2.5 s after the last one). v0.6.42: single die tossed in from a side (player-battledice3d v1.8). v0.6.41: round screen shows the strike's abilities (player-battledice3d v1.7). v0.6.40: dice callouts show totals, not % (player-battledice3d v1.6). v0.6.39: Got it on the battle result sends battle_ack. v0.6.38: result screen drops the formula lines (they stay on the round screens). v0.6.37: formula line — the number your die made is white and larger. v0.6.36: staggered rounds show TOTAL ATTACK / DEFENSE after each die (player-battledice3d v1.5). v0.6.35: battle result — outcome + Mana on one line, damage formula per strike (player-setup-battle.js, player-battledice3d v1.4). v0.6.34: staggered reveal screen (player-battledice3d v1.3). v0.6.33: staggered battle dice (player-battledice3d v1.2). v0.6.32: Shop tap guard + one-tap Contest bar. v0.6.31: the one player version to bump (title, labels, error reports read it)
+try { document.title = 'Summoners Gambit — Player ' + SG_PLAYER_VERSION; } catch (_) {}
 // Session key for reconnection (persisted to localStorage so refresh auto-rejoins)
 let mySessionKey = (() => { try { return localStorage.getItem('sg_session_key') || null; } catch(e){ return null; } })();
 
@@ -178,12 +180,14 @@ let ws = null;
 function connect() {
   ws = new WebSocket(WS_URL);
   ws.onopen = () => {
+    if (!mySessionKey) _offline(false);   // v0.6.29: not in a seat yet (join screen) — nothing to wait for
     document.getElementById('conn-status').className = 'connected';
     document.getElementById('conn-status').textContent = '●  Live';
     setTimeout(()=>{ const cs=document.getElementById('conn-status'); if (cs.className==='connected') cs.style.opacity='0'; }, 2000); // v0.5.19: hide once live (sat under the ☰ button)
     // Rejoin handled in the 'ready' message handler
   };
   ws.onclose = () => {
+    _offline(true);   // v0.6.29
     document.getElementById('conn-status').className = 'disconnected';
     document.getElementById('conn-status').textContent = '●  Reconnecting…';
     document.getElementById('conn-status').style.opacity = '1';
@@ -194,10 +198,11 @@ function connect() {
     _hb.lastMsgAt = Date.now();   // v0.6.28: any message = the connection is alive
     if (msg.type === 'hb') { _hbOnBeat(msg.seq); return; }
     if (msg.type === 'state' && typeof msg.seq === 'number') { _hb.seq = msg.seq; _hb.lastStateAt = Date.now(); _hb.behindSince = 0; _hbSwapDone(); }
+    if (msg.type === 'state' && msg.myIdx !== undefined) { _offline(false); _flushHeldTap(msg.game); try { if (msg.game && msg.game.roomCode) localStorage.setItem('sg_last_room', msg.game.roomCode); } catch (_) {} }   // v0.6.29: back in our seat — buttons live, send a tap made while offline
     if (msg.type === 'news') { if (window.SGNews) SGNews.set(msg.news); return; }   // v0.5.41: lobby news
     if (msg.type === 'ready') {
       // Server ready — rejoin if we have a session key, otherwise show join screen
-      if (mySessionKey) { send('rejoin', { sessionKey: mySessionKey }); }
+      if (mySessionKey) { send('rejoin', { sessionKey: mySessionKey, roomCode: (G && G.roomCode) || (function () { try { return localStorage.getItem('sg_last_room') || ''; } catch (_) { return ''; } })() }); }   // v0.6.30: room hint → server looks there first
       else { renderJoin(); }
       return;
     } else if (msg.type === 'session') {
@@ -285,6 +290,7 @@ function _hbReconnect(why) {
   const old = ws;
   _hb.swapping = { old, at: Date.now(), why };
   _hb.behindSince = 0;
+  _offline(true);   // v0.6.29
   try { const cs = document.getElementById('conn-status'); cs.className = 'disconnected'; cs.textContent = '●  Reconnecting…'; cs.style.opacity = '1'; } catch (_) {}
   if (old) { old.onclose = null; old.onmessage = null; old.onerror = null; }   // the old socket must not trigger its own reconnect or render
   connect();   // new socket → 'ready' → rejoin with the session key (same path as a refresh)
@@ -318,10 +324,53 @@ document.addEventListener('visibilitychange', () => {   // back on screen after 
   if (!document.hidden && _hb.beats && myIdx !== null && Date.now() - _hb.lastMsgAt > 12000) { _hb.lastMsgAt = Date.now(); _hbReconnect('back on screen'); }
 });
 
-function send(action, data = {}) {
-  if (ws && ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify({ action, ...data }));
+// v0.6.29: taps made while the connection is down. The last one is held and sent after the rejoin, but only if the
+// screen it was made on is still current (same phase, turn and current player) and it is under 10 s old; otherwise
+// it is dropped with a short notice. Previews, logs and joins are never held. Buttons grey out while offline.
+const _NO_HOLD = /^(client_|rejoin$|join$|spectate_connect$|board_connect$|.*_preview$|preview_attacker$|leave_lobby$)/;
+let _heldTap = null;
+function _offline(on) {
+  try { document.documentElement.classList.toggle('sg-offline', !!on); } catch (_) {}
+}
+(function () {   // greyed buttons while offline (one small style block, no player.css change)
+  try {
+    const st = document.createElement('style');
+    st.textContent = 'html.sg-offline button:not(.gm-item):not(#menu-btn),html.sg-offline .action-btn,html.sg-offline .sf-buy,html.sg-offline .sf-skip{opacity:.45 !important;filter:grayscale(.6);pointer-events:none !important}' +
+      '.sg-tapnote{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:10060;background:rgba(20,16,28,.94);color:#f3e6c8;border:1px solid #6b62b8;border-radius:10px;padding:8px 14px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.5);pointer-events:none;transition:opacity .3s}';
+    document.head.appendChild(st);
+  } catch (_) {}
+})();
+function _tapNote(text) {
+  try {
+    const el = document.createElement('div'); el.className = 'sg-tapnote'; el.textContent = text;
+    document.body.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 350); }, 2600);
+  } catch (_) {}
+}
+function _flushHeldTap(game) {
+  const h = _heldTap; if (!h) return;
+  _heldTap = null;
+  const same = game && game.phase === h.phase && game.turnCount === h.turn && game.currentPlayer === h.cur;
+  if (same && Date.now() - h.at < 10000 && ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ action: h.action, ...h.data }));
+    try { send('client_perf', { kind: 'held tap sent', ms: Date.now() - h.at, extra: h.action, phase: h.phase }); } catch (_) {}
+  } else {
+    _tapNote('Connection dropped, tap again');
+    try { send('client_perf', { kind: 'held tap dropped', ms: Date.now() - h.at, extra: h.action, phase: (game && game.phase) || '' }); } catch (_) {}
   }
+}
+function send(action, data = {}) {
+  // v0.6.30: stamp game actions with the turn this screen shows; the server refuses a tap from an earlier turn
+  if (G && G.phase !== 'lobby' && typeof G.turnCount === 'number' && !_NO_HOLD.test(action) && !('turn' in data)) data = Object.assign({}, data, { turn: G.turnCount });
+  if (ws && ws.readyState === WebSocket.OPEN && !_hb.swapping) {
+    ws.send(JSON.stringify({ action, ...data }));
+    return;
+  }
+  // v0.6.29: not connected (or mid-swap to a new socket) — hold the last real tap for after the rejoin
+  if (ws && ws.readyState === WebSocket.OPEN && _hb.swapping && _NO_HOLD.test(action)) { ws.send(JSON.stringify({ action, ...data })); return; }
+  if (_NO_HOLD.test(action) || !G || myIdx === null) return;
+  _heldTap = { action, data, at: Date.now(), phase: G.phase, turn: G.turnCount, cur: G.currentPlayer };
+  _offline(true);
 }
 
 // ─── SVG ART ───────────────────────────────────────────────────────────────

@@ -519,6 +519,7 @@ let _elimWarnSeen          = false; // true after player acknowledges eliminatio
 let _elimWarnTurn          = -1;    // tracks which turnCount the warning was shown for
 let _battleResultTimer     = null;
 let _battleResultLbId      = null;
+const _rvWatchDone = {}; let _rvWatchTimer = null;   // v0.6.43: watcher hold during staggered fights
 let _battleResultDismissed = false;
 let _battleResultPending   = false; // true = personal result is showing; hold render() until dismissed
 
@@ -607,6 +608,38 @@ function renderBattleResult() {
 
   const lb = G.lastBattle;
   if (!lb) { render(); return; }
+
+  // v0.6.43: a phone NOT in a staggered fight used to play the whole result at once — HP drained and "Victory!" while the
+  // board was on round 1 (playtest MH4M 2026-12-10). Hold a plain screen while the rounds play; the result follows
+  // 2.5 s after the board's last strike.
+  const _RV = G.battleReveal;
+  if (_RV && myIdx !== _RV.attIdx && myIdx !== _RV.defIdx) {
+    const doneAt = _RV.done ? (_rvWatchDone[_RV.seq] || (_rvWatchDone[_RV.seq] = Date.now())) : 0;
+    if (!doneAt || Date.now() - doneAt < 2500) {
+      clearTimeout(_rvWatchTimer); _rvWatchTimer = setTimeout(() => { try { if (G && G.phase === 'resolve:battle_result') renderBattleResult(); } catch (e) {} }, 400);
+      const k = 'w' + _RV.seq + '|' + (_RV.shown || 0);
+      const mc0 = document.getElementById('main-content');
+      if (mc0 && mc0.dataset.rvw === k) return;
+      const aP = G.players[lb.attackerIdx], dP = lb.defOwnerIdx != null ? G.players.find(p => p.idx === lb.defOwnerIdx) : null;
+      const aH = lb.attHpBefore != null ? lb.attHpBefore : lb.attM.hp, dH = lb.defHpBefore != null ? lb.defHpBefore : lb.defM.hp;
+      const rn = Math.min((_RV.shown || 0) + 1, _RV.rounds || 1);
+      mc0.dataset.rvw = k;
+      mc0.innerHTML = `
+    <div class="p-clash-wrap">
+      <div style="font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--text-mute);font-family:'Cinzel',serif;">⚔ Battle</div>
+      <div class="p-clash-arena">
+        <div class="p-clash-side left"><div class="p-clash-label">Attacker</div><div class="p-clash-name" style="color:${aP?.color||'var(--text)'}">${aP?.name||'?'}</div>
+          <div class="p-clash-hit">${renderCard({...lb.attM, hp:aH},{size:'full',showCost:false})}</div></div>
+        <div class="p-clash-mid"><div class="p-clash-vs">VS</div>
+          <div style="font:600 11px Inter,sans-serif;color:var(--text-mute);text-align:center;margin-top:8px;line-height:1.4">${_RV.done ? 'Final strike' : 'Round ' + rn}<br>watch the board</div></div>
+        <div class="p-clash-side right"><div class="p-clash-label">Defender</div><div class="p-clash-name" style="color:${dP?.color||'var(--text-dim)'}">${dP?.name||'?'}</div>
+          <div class="p-clash-hit">${renderCard({...lb.defM, hp:dH},{size:'full',showCost:false})}</div></div>
+      </div>
+    </div>`;
+      return;
+    }
+  }
+  { const mc0 = document.getElementById('main-content'); if (mc0) delete mc0.dataset.rvw; }
 
   // Guard: don't reset the animation if the same battle is already playing or dismissed
   const lbId = `${lb.attackerIdx}-${lb.defOwnerIdx}-${lb.outcome}-${lb.atkDmg}-${lb.defDmg}`;
@@ -715,6 +748,20 @@ function renderBattleResult() {
   }
 }
 
+// v0.6.35: one damage formula line per strike, as the user wrote it — "50 × ATK amount ÷ DEF amount = Dmg Given / Taken".
+// From server lastBattle.strikes[i].calc (v1.0.240; damage buffs folded into the ATK amount). Given = my summon struck.
+function _battleFormulaLine(rec, mySide) {
+  if (!rec || !rec.calc) return '';
+  const c = rec.calc, given = rec.by === mySide, col = given ? '#ffd77a' : '#ff8a7a';
+  const after = rec.dmg !== c.dmg ? ` <span style="color:var(--text-mute)">→ ${rec.dmg}</span>` : '';
+  const mine = v => `<span style="color:#fff;font-size:18px;font-weight:800">${v}</span>`;   // v0.6.37: the number my die made — white, bigger
+  return `<div style="font:600 14px Inter,sans-serif;color:${col};white-space:nowrap">${rec.flurry ? 'Flurry · ' : ''}50 × ${given ? mine(c.atk) : c.atk} ÷ ${given ? c.def : mine(c.def)} = ${c.dmg}${after} <span style="font-weight:700">Dmg ${given ? 'Given' : 'Taken'}</span></div>`;
+}
+function _battleFormulaLines(lb, mySide) {
+  const st = lb && Array.isArray(lb.strikes) ? lb.strikes.filter(r => r && r.calc) : [];
+  return st.length ? `<div style="display:flex;flex-direction:column;align-items:center;gap:4px">${st.map(r => _battleFormulaLine(r, mySide)).join('')}</div>` : '';
+}
+
 function _renderPersonalBattleResult(lb, isAttacker) {
   _btAnimSoon('#main-content');   // v0.6.23
   const mc = document.getElementById('main-content');
@@ -751,7 +798,7 @@ function _renderPersonalBattleResult(lb, isAttacker) {
   const manaLine = myManaDelta == null ? '' : (() => {
     const sign = myManaDelta >= 0 ? '+' : '';
     const col  = myManaDelta > 0 ? '#5dc97d' : myManaDelta < 0 ? '#e05252' : 'var(--text-mute)';
-    return `<div style="margin-top:4px;font-size:13px;font-weight:700;color:${col}">Mana: ${sign}${myManaDelta}</div>`;
+    return `<span style="font:700 16px Inter,sans-serif;color:${col};margin-left:8px">· Mana ${sign}${myManaDelta}</span>`;   // v0.6.35: on the outcome line
   })();
 
   // Fade out, swap content, fade in
@@ -762,13 +809,7 @@ function _renderPersonalBattleResult(lb, isAttacker) {
     mc.innerHTML = `
       <div style="display:flex;flex-direction:column;align-items:center;padding:18px 16px;gap:14px;text-align:center">
         <div style="font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--text-mute);font-family:'Cinzel',serif;">⚔ Battle Result</div>
-        <div style="background:${cfg.glow};border:2px solid ${cfg.accent};border-radius:14px;padding:14px 24px;
-                    width:100%;max-width:320px;display:flex;flex-direction:column;align-items:center;gap:6px">
-          <div style="font-size:32px">${cfg.icon}</div>
-          <div style="font-size:24px;font-family:'Cinzel',serif;font-weight:700;color:${cfg.accent}">${cfg.headline}</div>
-          <div style="font-size:12px;color:var(--text-mute)">${cfg.sub}</div>
-          ${manaLine}
-        </div>
+        <div style="display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap"><span style="font-size:26px;font-family:'Cinzel',serif;font-weight:700;color:${cfg.accent}">${cfg.headline}</span>${manaLine}</div>
         <div style="display:flex;gap:12px;align-items:flex-start;justify-content:center;width:100%">
           <div style="display:flex;flex-direction:column;align-items:center;gap:5px">
             <div style="font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-mute)">You</div>
@@ -794,6 +835,7 @@ function _renderPersonalBattleResult(lb, isAttacker) {
 }
 
 function dismissBattleResult() {
+  try { if (G && G.battleReveal && typeof send === 'function') send('battle_ack', { seq: G.battleReveal.seq }); } catch (e) {}   // v0.6.39: staggered fights wait for both Got its
   _battleResultDismissed = true;
   _battleResultPending   = false;
   if (_battleResultTimer) { clearTimeout(_battleResultTimer); _battleResultTimer = null; }

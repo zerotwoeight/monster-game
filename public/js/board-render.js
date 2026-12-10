@@ -1,4 +1,4 @@
-// board-render.js v0.8.21 (2026-12-04: label bump; Rules recap keep-1✦ line, board-rules.js v0.8.21) (v0.8.20 2026-12-04: element ring under the dial, js/board-ring.js v1.0 + img/game/center-ring.svg; label bump) (v0.8.19 2026-12-04: Treasure Chest card on the board uses the Potion / Warp SVG icons, U+E008 / U+E009 via icons.js v1.10) (v0.8.18 2026-12-03: Discord button same height and line as the Rounds / Setup buttons) (v0.8.17 2026-12-03: QR back to 110px; Join our Discord moved to the options row under the panels, with a Community label) (v0.8.16 2026-12-03: lobby QR 110 → 80px, one-line hint, reverted in v0.8.17) (v0.8.15 2026-12-03: lobby fit — Play Solo moved under Discord in the left panel, slim news strip, player label v0.6.20) (v0.8.14 2026-12-03: label only; tilepanel.css v1.3 pulse under mini cards) (v0.8.13 2026-12-03: Battle Rules lobby toggle removed — v3 locked in) (v0.8.12 2026-12-03: lobby Play Solo button) (v0.8.11 2026-11-30: version label only; Desktop Mode embed hides full screen + FPS) (v0.8.10 2026-11-28: type ±3, Strong / Weak wording) (v0.8.9 2026-11-28: real damage numbers with OVERKILL!) (v0.8.8 2026-11-28: version bump for Battle v3 tuning — type ±2 ATK, OVERKILL!) (v0.8.7 2026-11-28: lobby Battle Rules v1 / v3 toggle replaces Battle Dice On / Off) (v0.8.6 2026-11-27: lobby splash idle loop video) (v0.8.5 2026-11-26: perf — light redraw for token hops, player rows reused when unchanged, animated monster art kept alive across redraws) (v0.8.0 2026-11-21: board layout from board-layout-lab v2.9 — see CLAUDE_v2.md): split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
+// board-render.js v0.8.23 (2026-12-04: afterRender(fn) hooks; lobby label from SG_BOARD_VERSION) (v0.8.22 2026-12-04: previews redraw only their own parts — previewUpdate(kind), _bsAttSlot; server v1.0.232 sends them as {type:'preview'}) (v0.8.21 2026-12-04: label bump; Rules recap keep-1✦ line, board-rules.js v0.8.21) (v0.8.20 2026-12-04: element ring under the dial, js/board-ring.js v1.0 + img/game/center-ring.svg; label bump) (v0.8.19 2026-12-04: Treasure Chest card on the board uses the Potion / Warp SVG icons, U+E008 / U+E009 via icons.js v1.10) (v0.8.18 2026-12-03: Discord button same height and line as the Rounds / Setup buttons) (v0.8.17 2026-12-03: QR back to 110px; Join our Discord moved to the options row under the panels, with a Community label) (v0.8.16 2026-12-03: lobby QR 110 → 80px, one-line hint, reverted in v0.8.17) (v0.8.15 2026-12-03: lobby fit — Play Solo moved under Discord in the left panel, slim news strip, player label v0.6.20) (v0.8.14 2026-12-03: label only; tilepanel.css v1.3 pulse under mini cards) (v0.8.13 2026-12-03: Battle Rules lobby toggle removed — v3 locked in) (v0.8.12 2026-12-03: lobby Play Solo button) (v0.8.11 2026-11-30: version label only; Desktop Mode embed hides full screen + FPS) (v0.8.10 2026-11-28: type ±3, Strong / Weak wording) (v0.8.9 2026-11-28: real damage numbers with OVERKILL!) (v0.8.8 2026-11-28: version bump for Battle v3 tuning — type ±2 ATK, OVERKILL!) (v0.8.7 2026-11-28: lobby Battle Rules v1 / v3 toggle replaces Battle Dice On / Off) (v0.8.6 2026-11-27: lobby splash idle loop video) (v0.8.5 2026-11-26: perf — light redraw for token hops, player rows reused when unchanged, animated monster art kept alive across redraws) (v0.8.0 2026-11-21: board layout from board-layout-lab v2.9 — see CLAUDE_v2.md): split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
 // ─── Render entry ───────────────────────────────────────────────────────────────────────────
 let _tsExiting = false; // guard to prevent re-entry during exit animation
 let _tssKey = null, _tssH = null, _tssBusy = false, _tssBusyT = null;   // v0.6.92: centre-stage turn summary (board-summary.js)
@@ -10,7 +10,14 @@ function _perfReport(kind, ms, extra) {
 let _roundCalloutTriggered = null; // tracks which callout has been fired (prevents double-fire)
 let _goFanfareTriggered = false;   // tracks whether game-over fanfare has fired this session
 
-function render(){
+// v0.8.23: things that must run after every full redraw (dial, ring) register here instead of wrapping render()
+const _afterRender = [];
+function afterRender(fn) { if (typeof fn === 'function') _afterRender.push(fn); }
+function render() {
+  _renderMain.apply(this, arguments);
+  for (const fn of _afterRender) { try { fn(); } catch (e) { console.warn('afterRender', e); } }
+}
+function _renderMain(){
   const app = document.getElementById('app');
   if (window.SGNews) SGNews.setContext(!G || G.phase === 'lobby' ? 'lobby' : 'game');   // v0.6.44: news banner only in the lobby
 
@@ -160,7 +167,8 @@ function _bhKeyOf() {
 function _battleHold() {
   const k = _bhKeyOf();
   if (!k || k === _bhShown) return false;
-  if (_bhKey !== k) { _bhKey = k; clearTimeout(_bhTimer); _bhTimer = setTimeout(() => _battleReveal(k), 4500); }
+  // v0.8.39: a staggered fight runs much longer than 4.5 s — keep holding (Mana, tiles, W/L) until its rounds are done and the board shows the outcome
+  if (_bhKey !== k) { _bhKey = k; clearTimeout(_bhTimer); _bhTimer = setTimeout(function wd() { if (G && G.battleReveal && !G.battleReveal.done) { _bhTimer = setTimeout(wd, 1000); return; } _battleReveal(k); }, 4500); }
   return true;
 }
 function _battleReveal(k) {
@@ -709,7 +717,7 @@ const SET_NAMES = {A:'The Cabal',B:'The Warpack',C:'The Order',D:'The Arcane Wat
   brand.className = 'lobby-brand';
   brand.innerHTML = `
     <img class="lobby-brand-logo" src="/img/logos/logo-main.webp" alt="Summoner's Gambit">
-    <div class="lobby-brand-sub"><button class="about-inline-btn" onclick="openAboutModal(true)">About</button> &nbsp;·&nbsp; Host View &nbsp;·&nbsp; Lobby &nbsp;·&nbsp; v0.8.21 &nbsp;·&nbsp; srv ${G.serverVersion||'?'} &nbsp;·&nbsp; player v0.6.27</div>`;  // v0.6.31: Sound Settings moved to the bottom-left row
+    <div class="lobby-brand-sub"><button class="about-inline-btn" onclick="openAboutModal(true)">About</button> &nbsp;·&nbsp; Host View &nbsp;·&nbsp; Lobby &nbsp;·&nbsp; ${SG_BOARD_VERSION} &nbsp;·&nbsp; srv ${G.serverVersion||'?'} </div>`;  // v0.6.31: Sound Settings moved to the bottom-left row
   splash.appendChild(brand);
 
   // ── Two panels
@@ -1241,11 +1249,7 @@ function renderGame(app){
     const attM = G.pendingAttackerSummon || null;
     const _bsPs = BATTLE_STAGE.mode === 'ring' ? BATTLE_STAGE.previewScale : 1;   // v0.6.88
     const _grudgeOn = !!(curPlayer && defOwner && ((curPlayer.grudges || {})[defOwner.idx] > 0 || (defOwner.grudges || {})[curPlayer.idx] > 0));   // v0.6.91
-    const attSlot = attM
-      ? `${renderBoardCard(attM)}`
-      : `<div style="width:90px;height:128px;border-radius:8px;border:2px dashed var(--border2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:10px;color:var(--text-mute);">
-           <span style="font-size:20px;opacity:.4;">⚔</span>choosing…
-         </div>`;
+    const attSlot = _bsAttSlot(attM);
     wc.innerHTML = `<div class="battle-center visible">
       <div class="battle-eyebrow"${_grudgeOn ? ' style="color:#ff8a6a"' : ''}>${_grudgeOn ? 'Grudge Match' : 'Battle Engaged'}</div>
       <div style="display:flex;align-items:center;gap:14px;margin:6px 0;">
@@ -1613,6 +1617,52 @@ function renderPaper(){
   paper.appendChild(tabs);
   _tpPulse(view.pos, view.col);
   return paper;
+}
+
+// v0.8.22: battle preview attacker slot (also redrawn on its own by previewUpdate)
+function _bsAttSlot(attM) {
+  return attM
+    ? `${renderBoardCard(attM)}`
+    : `<div style="width:90px;height:128px;border-radius:8px;border:2px dashed var(--border2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:10px;color:var(--text-mute);">
+           <span style="font-size:20px;opacity:.4;">⚔</span>choosing…
+         </div>`;
+}
+
+// v0.8.22: a phone preview arrived as a small {type:'preview'} message (server v1.0.232). G already holds the new
+// value (board-core.js); redraw only the parts that show it instead of the whole board. Anything unexpected → one full
+// render(), and the next real update repaints everything anyway, so a missed preview can't stick.
+const _perfPreview = { n: 0, full: 0 };
+function previewUpdate(kind) {
+  if (!G) return;
+  _perfPreview.n++;
+  if (_tallyRunning || _tssBusy || _tsExiting) return;   // render() would skip too; its own redraw afterwards picks it up
+  try {
+    if (kind === 'landing' || kind === 'setup' || kind === 'sanction') {
+      if (_tpTab === 'tile') {
+        const holder = document.querySelector('.tp-holder');
+        const view = _tpView();
+        if (holder && !view.manual) {
+          const body = _tpBody(view);
+          const cur = holder.querySelector(':scope > .tp-wrap');
+          if (cur !== body) { if (cur) cur.replaceWith(body); else holder.prepend(body); }
+          _tpPulse(view.pos, view.col);
+        } else if (!holder) throw new Error('no tile panel');
+      }
+      if (kind === 'sanction') _sxSync();
+    } else if (kind === 'wildcard') {
+      _wctSync();
+    } else if (kind === 'temple') {
+      if (typeof TempleFX !== 'undefined') TempleFX.sync(G);
+    } else if (kind === 'attacker') {
+      const slot = document.querySelector('.bs-prev-att');
+      if (!slot) { if (G.phase === 'resolve:battle') throw new Error('no attacker slot'); }
+      else slot.innerHTML = _bsAttSlot(G.pendingAttackerSummon || null);
+    } else throw new Error('unknown preview ' + kind);
+    if (window._dialSync) window._dialSync();
+  } catch (e) {
+    _perfPreview.full++;
+    render();
+  }
 }
 
 // ─── v0.7.9: active tile panel — which tile, header text, cached body, board pulse ───

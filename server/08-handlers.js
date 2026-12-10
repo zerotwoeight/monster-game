@@ -133,7 +133,11 @@ const handlers = {
     const key = String(data.sessionKey || '');
     // Search all rooms for this session key
     let foundRoom = null, foundPlayer = null;
-    for (const [, room] of rooms) {
+    // v1.0.232: look in the room the phone says it was in first; search every room only if the key isn't there
+    { const hint = rooms.get(String(data.roomCode || '').toUpperCase().trim());
+      const pl = hint && hint.players.find(p => p.sessionKey === key);
+      if (pl) { foundRoom = hint; foundPlayer = pl; } }
+    if (!foundRoom) for (const [, room] of rooms) {
       const pl = room.players.find(p => p.sessionKey === key);
       if (pl) { foundRoom = room; foundPlayer = pl; break; }
     }
@@ -183,7 +187,7 @@ const handlers = {
     if (pos !== null && !G.sanction.offers.includes(pos)) return;
     if (G.sanction.previewPos === pos) return;
     G.sanction.previewPos = pos;
-    broadcast();
+    sendPreview('sanction', G.sanction.previewPos);   // v1.0.232: a small message to the board + spectators, not the whole game
   },
   // v1.0.166: tile panel — which landing option the player is looking at on the phone (null = none)
   landing_preview(ws, conn, data) {
@@ -193,7 +197,7 @@ const handlers = {
     if (pos !== null && !G.pendingLanding.options.includes(pos)) return;
     if ((G.pendingLanding.previewPos ?? null) === pos) return;
     G.pendingLanding.previewPos = pos;
-    broadcast();
+    sendPreview('landing', G.pendingLanding.previewPos);   // v1.0.232: a small message to the board + spectators, not the whole game
   },
   // v1.0.166: tile panel — the open tile (and summon) the player is browsing during setup
   setup_preview(ws, conn, data) {
@@ -207,7 +211,7 @@ const handlers = {
     const cur = G.setupPreview;
     if (cur && cur.idx === next.idx && cur.turn === next.turn && cur.pos === next.pos && cur.monId === next.monId) return;
     G.setupPreview = next;
-    broadcast();
+    sendPreview('setup', G.setupPreview);   // v1.0.232: a small message to the board + spectators, not the whole game
   },
   sanction_sacrifice(ws, conn, data) {
     if (!guardTurn(ws, conn, ['sanction:own'], 'Not on your own tile')) return;
@@ -256,6 +260,7 @@ const handlers = {
   sanction_reveal_done(ws, conn, data) {
     if (!G || G.phase !== 'sanction:reveal' || !conn.isBoard || conn.isSpectator) return;
     if (!G.sanction || data.seq !== G.sanction.revealSeq) return;
+    _clearSanctionRevealTimer(G.roomCode);   // v1.0.236: the board answered — the 9 s backup isn't needed
     advanceTurn();
   },
   // v1.0.119: place one of the three offered Omens on the rival's tile
@@ -325,6 +330,20 @@ const handlers = {
         G.wildCardPending = null; G.phase = 'resolve:wildcard_cards';
       } break;
       case 'hpset':     G.board[data.pos].summonInstance.hp = data.v; break;
+      case 'labfight':  {   // v1.0.238: Battle Lab — player data.a attacks player data.d's tile with fresh summons data.att / data.def (ids)
+        const a = G.players[data.a], d = G.players[data.d]; if (!a || !d) break;
+        let tile = G.board.find(t => t.ownerId === d.idx && t.summonInstance);
+        if (!tile) { tile = G.board.find(t => t.ownerId == null && !t.summonInstance && t.pos !== 0) || G.board[1]; tile.ownerId = d.idx; tile.neverOwned = false; }
+        const dm = makeSummon(data.def || 'dawnguard'); tile.summonInstance = dm; tile.summonId = dm.iid;
+        const am = makeSummon(data.att || 'solar_knight'); a.hand = [am].concat((a.hand || []).filter(h => h.id !== am.id)).slice(0, 4);
+        if (data.order) G.diceOrder = data.order === 'staggered' ? 'staggered' : 'together';
+        G.battleRoll = null; _revealClear(); G.pendingAttackerSummon = null; G.lastBattle = null; G.stalemateData = null; G.turnSummary = null; G.pendingLanding = null;
+        G.pendingWildCard = false; G.wcTable = null; G.wildCardDrawn = null; G.wildCardPending = null; G.roundCallout = null;
+        G.currentPlayer = a.idx; a.position = tile.pos; G.phase = 'resolve:battle';
+        _diceTimer(G.roomCode, 'auto', null); _diceTimer(G.roomCode, 'wait', null); _diceTimer(G.roomCode, 'step', null);
+        log(`🧪 Battle Lab: ${a.name}'s ${am.name} vs ${d.name}'s ${dm.name} on tile ${tile.pos} (dice ${G.diceOrder})`);
+        res = { pos: tile.pos, attIid: am.iid };
+      } break;
       case 'phase':     G.phase = data.v; if (data.pos != null && G.sanction) G.sanction.pickedPos = data.pos; break;
       case 'hp':        { const t = G.board.find(t => t.ownerId === p.idx && t.summonInstance); if (t) t.summonInstance.hp = data.v; res = t && t.pos; } break;
     }
@@ -342,6 +361,16 @@ const handlers = {
     broadcast();
   },
 
+  // v1.0.238: host-only — battle dice order 'together' / 'staggered' (any time except while dice are rolling; the Battle Lab sets it mid-game)
+  set_dice_order(ws, conn, data) {
+    if (!G) return;
+    if (!conn.isBoard || conn.isSpectator) return sendError(ws, 'Only the host can change the dice order');
+    if (G.battleRoll) return sendError(ws, 'The dice are rolling');
+    G.diceOrder = (data && data.order === 'staggered') ? 'staggered' : 'together';
+    log(`⚙ Battle dice order: ${G.diceOrder === 'staggered' ? 'Staggered (one die at a time, defender first)' : 'Together'}`);
+    broadcast();
+  },
+
   // v1.0.178: host-only lobby toggle — battle rules v1 / v3. Re-applies base stats to every hand (dealt at join).
   set_battle_rules(ws, conn, data) {
     if (!G || G.phase !== 'lobby') return sendError(ws, 'Not in lobby');
@@ -356,13 +385,32 @@ const handlers = {
   // v1.0.161: the host board has shown every battle die landing plus the hold → start the fight now
   battle_dice_settled(ws, conn, data) {
     if (!conn.isBoard || conn.isSpectator || !G) return;
+    const RV = G.battleReveal;   // v1.0.239: the board has landed round 1's dice → start the fight
+    if (RV && RV.waitSettle && !RV.released && RV.seq === (data && data.seq)) { _revealRelease(RV.seq); return; }
     const R = G.battleRoll; if (!R || !R.started || R.seq !== (data && data.seq)) return;
     _battleDiceStart(R.seq);
     broadcast();
   },
 
+  // v1.0.247: a fighter tapped Got it on the battle result (staggered fights wait for both)
+  battle_ack(ws, conn, data) {
+    const R = G && G.battleReveal; if (!R) return;
+    const side = conn.playerIdx === R.attIdx ? 'att' : (R.defIdx != null && conn.playerIdx === R.defIdx) ? 'def' : null;
+    if (!side) return;
+    _revealAck(side);
+    broadcast();
+  },
+
   // v1.0.159: a player taps Roll — the server rolls their black and white die
   roll_battle_dice(ws, conn, data) {
+    const RV = G && G.battleReveal;   // v1.0.239: staggered reveal — one die per tap, only the side whose die is up
+    if (RV && !RV.done) {
+      const side = conn.playerIdx === RV.attIdx ? 'att' : (RV.defIdx != null && conn.playerIdx === RV.defIdx) ? 'def' : null;
+      if (!side) return sendError(ws, 'Not your battle');
+      const err = _revealTap(side, false); if (err) return sendError(ws, err);
+      broadcast();
+      return;
+    }
     const R = G && G.battleRoll;
     if (!R) return sendError(ws, 'No battle dice to roll');
     const side = conn.playerIdx === R.attIdx ? 'att' : conn.playerIdx === R.defIdx ? 'def' : null;
@@ -383,6 +431,7 @@ const handlers = {
   start_game(ws, conn, data) {
     if (!G || G.phase !== 'lobby') return sendError(ws, 'Not in lobby');
     if (!conn.isBoard) return sendError(ws, 'Only the host can start the game'); // v1.0.89
+    G.diceOrder = 'staggered';   // v1.0.256: every game plays staggered dice (user 2026-12-09); 'together' stays for the Battle Lab only
     // Remove lobby slots that disconnected and never came back before game start
     const before = G.players.length;
     G.players = G.players.filter(p => p.isConnected);
@@ -544,7 +593,7 @@ const handlers = {
     if (phase === 'resolve:heal_tile') return handlers.heal_tile_skip(ws, asPlayer, {});
     if (phase === 'resolve:chest')     return handlers.chest_skip(ws, asPlayer, {});
     // turn summary, shop, roll, landing choice, battle-or-retreat (free — no retreat cost), stalemate choice
-    G.turnSummary = null; G.pendingLanding = null; G.pendingAttackerSummon = null; G.stalemateData = null; G.battleRoll = null;
+    G.turnSummary = null; G.pendingLanding = null; G.pendingAttackerSummon = null; G.stalemateData = null; G.battleRoll = null; _revealClear();
     advanceTurn();
   },
 
@@ -808,8 +857,13 @@ const handlers = {
     if (!m) return sendError(ws, 'Summon not in hand');
     const seq = (G.battleRollSeq = (G.battleRollSeq || 0) + 1), code = G.roomCode;
     G.battleRoll = { seq, attIdx: G.currentPlayer, defIdx: (tile.ownerId != null && G.players[tile.ownerId]) ? tile.ownerId : null, iid: m.iid, att: null, def: null, deadline: Date.now() + BATTLE_DICE_MS.auto };
-    G.pendingAttackerSummon = { iid:m.iid, id:m.id, name:m.name, type:m.type, hp:m.hp, maxHp:m.maxHp, atk:m.atk, def:m.def, cost:m.cost, gen:m.gen, claimFee:claimFee(m),
-      rarity:m.rarity||null, type2:m.type2||null, arch:m.arch||null, supportDesc:m.supportDesc||null, isSpecial:m.isSpecial||false, charm:m.charm||false };
+    G.pendingAttackerSummon = serializeBoardMonster(m);   // v1.0.233: shared helper (adds Parry / Aegis / Disarm badges)
+    if (G.diceOrder === 'staggered') {   // v1.0.239: STAGGERED REVEAL — the fight is rolled and resolved now, then shown one round (2 taps) at a time
+      log(`🎲 ${p.name} sends ${m.name} into battle — one die at a time, a round per strike`);
+      G.battleRoll = null;
+      if (!_revealStart(seq, G.currentPlayer, m.iid)) broadcast();
+      return;
+    }
     log(`🎲 ${p.name} sends ${m.name} into battle — both sides roll their dice`);
     // bots, wild monsters, eliminated and disconnected players roll by themselves; everyone else gets 12 s to tap
     const absent = idx => { const q = idx == null ? null : G.players[idx]; return !q || q.isBot || q.eliminated || q.isConnected === false; };
@@ -911,7 +965,9 @@ const handlers = {
     }
 
     const _attHpBefore = attM.hp, _defHpBefore = defM.hp;   // v1.0.138: phones animate HP from these
+    const _ownRec = !_strikeRec; if (_ownRec) _strikeRec = [];   // v1.0.240: every battle records its strikes (phones show the formula per strike)
     const { atkDmg, defDmg, outcome } = resolveBattle(attM, defM, tile, rattled);
+    const _strikes = _strikeRec; if (_ownRec) _strikeRec = null;
     delete attM._flurry; delete attM._flurryAmbush; delete attM._ambush;   // v1.0.151
     delete defM._fortuneCounter;
     if (defM._kindledUsed && tileOmen(tile) && tileOmen(tile).id === 'kindled_blade') clearOmen(tile);   // one strike only
@@ -946,6 +1002,7 @@ const handlers = {
     const _rvSnap = _rivalrySnap(p, defOwner);   // v1.0.158
     _applyBattleOutcome(outcome, p, attM, defOwner, defM, tile, p.position);
     G.lastBattle.rivalry = _rivalryApply(_rvSnap, p, defOwner);   // v1.0.158: revenge / denied / streak callouts for the board
+    G.lastBattle.strikes = _strikes || [];   // v1.0.240
     G.lastBattle.dice = _battleDice ? { ab: _battleDice.ab, aw: _battleDice.aw, db: _battleDice.db, dw: _battleDice.dw } : null;   // v1.0.159
     // v1.0.117: Fortune payouts — Curse bounty to the taker, Blessing payout (+ Exaltation heal) to the holder
     if (_fInfo && outcome === 'attacker_wins' && _fInfo.bounty) {
@@ -1001,12 +1058,9 @@ const handlers = {
       G.pendingAttackerSummon = null;
     } else {
       const m = p.hand.find(m => m.iid === data.iid);
-      if (m) G.pendingAttackerSummon = { iid:m.iid, id:m.id, name:m.name, type:m.type,
-        hp:m.hp, maxHp:m.maxHp, atk:m.atk, def:m.def, cost:m.cost, gen:m.gen, claimFee:claimFee(m),
-        rarity:m.rarity||null, type2:m.type2||null, arch:m.arch||null, supportDesc:m.supportDesc||null,
-        isSpecial:m.isSpecial||false, charm:m.charm||false };   // v1.0.154: full data for the shared card
+      if (m) G.pendingAttackerSummon = serializeBoardMonster(m);   // v1.0.233: shared helper (adds Parry / Aegis / Disarm badges)
     }
-    broadcast();
+    sendPreview('attacker', G.pendingAttackerSummon);   // v1.0.232: a small message to the board + spectators, not the whole game
   },
 
   retreat(ws, conn, data) {
@@ -1136,7 +1190,7 @@ const handlers = {
     const view = m && templeCanOffer(m) ? { iid: m.iid, card: serializeBoardMonster(m) } : null;
     if ((G.pendingTemple.view && G.pendingTemple.view.iid) === (view && view.iid)) return;
     G.pendingTemple.view = view;
-    broadcast();
+    sendPreview('temple', G.pendingTemple.view);   // v1.0.232: a small message to the board + spectators, not the whole game
   },
 
   temple_leave(ws, conn, data) {
@@ -1392,7 +1446,7 @@ const handlers = {
     if (tier !== null && !['low', 'mid', 'high'].includes(tier)) return;
     if (G.wcTable.view === tier) return;
     G.wcTable.view = tier;
-    broadcast();
+    sendPreview('wildcard', G.wcTable.view);   // v1.0.232: a small message to the board + spectators, not the whole game
   },
 
   // v1.0.147: back out of a bought card before it resolves — full refund, back to the three cards.

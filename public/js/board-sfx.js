@@ -1,4 +1,4 @@
-// board-sfx.js v1.3 (2026-11-15, board v0.6.96; v1.3 = 13 picks from auditions v1.3: new death + streak-ended clips, volumes) · v1.2 (board v0.6.95; v1.2 = Mana lost → Checkpoint_Error_Riddle_Sfx_05 at 0.33) · v1.1 (2026-11-14, board v0.6.93; v1.1 = Rivalry sounds, placeholders until the user picks) · v1.0 (board v0.6.92) — SAMPLED SOUND EFFECTS (Polish Plan stage 4).
+// board-sfx.js v1.4 (2026-12-09, board v0.8.38; v1.4 = Formula bar picks from auditions v1.4: reel tick, number lock, damage hit) · v1.3 (2026-11-15, board v0.6.96; v1.3 = 13 picks from auditions v1.3: new death + streak-ended clips, volumes) · v1.2 (board v0.6.95; v1.2 = Mana lost → Checkpoint_Error_Riddle_Sfx_05 at 0.33) · v1.1 (2026-11-14, board v0.6.93; v1.1 = Rivalry sounds, placeholders until the user picks) · v1.0 (board v0.6.92) — SAMPLED SOUND EFFECTS (Polish Plan stage 4).
 // The clips the user picked on /sound-auditions.html, one entry per moment. Files live in /audio/sfx/ (trimmed,
 // levelled 112k mp3s made from D:\Asset Library\Stock\Audio Assets). To swap a sound: drop a new mp3 in
 // /audio/sfx/ and change `f` here; `v` is the volume (0 to 1) before the board's Sound Effects slider.
@@ -30,7 +30,11 @@ const SFX_SAMPLES = {
   revenge:       { f: 'mus-symphdramaticfinal-ma011003',        v: 0.7 },     // REVENGE! outcome (plays in place of the win / held sound)
   denied:        { f: 'mus-symphfsttensioncre-ma011902',        v: 0.7 },     // DENIED + jab, just after the outcome sound
   streak:        { f: 'ff-accentsenhancers-ec07-16-1',          v: 0.7 },     // on a streak (3+) / Unstoppable (5+)
-  streakEnded:   { f: 'oimp-orchestral-impact-18',              v: 0.6 }      // streak ended
+  streakEnded:   { f: 'oimp-orchestral-impact-18',              v: 0.6 },     // streak ended
+  // v1.4 Formula bar (staggered fights, picked 2026-12-09)
+  formulaTick:   { f: 'fb-metal-slide-lock-click-4',            v: 0.35 },    // reel tick while a number spins (spaced out)
+  formulaLock:   { f: 'fb-metal-slide-lock-click-3',            v: 0.6 },     // ATTACK / DEFENSE number locks
+  formulaHit:    { f: 'fb-heavyfacepunch-fs040305',             v: 0.7 }      // DAMAGE lands (louder on 100+)
 };
 const _smpPool = {}, _smpLast = {};
 // sfxSample('lunge') plays the clip. opt.gap = ignore repeats inside that many ms; opt.vol = extra volume factor.
