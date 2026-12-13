@@ -1,4 +1,4 @@
-// player-battledice3d.js v1.8 (2026-12-09, player v0.6.42: the single die is tossed in from the left or right with the old two-dice arc, not dropped from the top) · v1.7 (2026-12-08, player v0.6.41: the round screen lists the abilities that changed the strike just shown) · v1.6 (2026-12-08, player v0.6.40: dice callouts drop the old "% vs rolling a 3" and show the total each die made) · v1.5 (2026-12-08, player v0.6.36: after a die lands it is replaced by TOTAL ATTACK / TOTAL DEFENSE and the amount, from battleReveal.totals) · v1.4 (2026-12-08, player v0.6.35: each revealed strike shows the formula line "50 × ATK ÷ DEF = Dmg Given / Taken") · v1.3 (2026-12-08, player v0.6.34: STAGGERED REVEAL — driven by G.battleReveal: one die per round step, "Tap to defend" / "Tap to attack", the opponent's summon card with its HP, the last strike, "Waiting on Ann…"; stays up through every round, then the normal result screen) · v1.2 (2026-12-08, player v0.6.33: STAGGERED dice — when G.battleRoll.mode is 'staggered' each player rolls one die per tap, in turn: defender ⚪ → attacker ⚫ → attacker ⚪ → defender ⚫) · v1.1 (2026-11-28, player v0.5.85: v3 shows ATK ×N / DEF ×N) · v1.0 (2026-11-15, player v0.5.71: IN THE GAME, loaded by player.html) · v0.3 (ATK / DEF wording, top margin 88) · v0.2 (2026-11-15; v0.2 = top-aligned: header and tray stay put, callouts only add below) · v0.1 (2026-11-15) — BATTLE DICE ON THE PHONE, 3D version. Also used by /player-dice-lab.html.
+// player-battledice3d.js v1.9 (2026-12-10, player v0.6.44: the 'together' G.battleRoll tray and its helpers removed — the staggered reveal screen is the only one) · v1.8 (2026-12-09, player v0.6.42: the single die is tossed in from the left or right with the old two-dice arc, not dropped from the top) · v1.7 (2026-12-08, player v0.6.41: the round screen lists the abilities that changed the strike just shown) · v1.6 (2026-12-08, player v0.6.40: dice callouts drop the old "% vs rolling a 3" and show the total each die made) · v1.5 (2026-12-08, player v0.6.36: after a die lands it is replaced by TOTAL ATTACK / TOTAL DEFENSE and the amount, from battleReveal.totals) · v1.4 (2026-12-08, player v0.6.35: each revealed strike shows the formula line "50 × ATK ÷ DEF = Dmg Given / Taken") · v1.3 (2026-12-08, player v0.6.34: STAGGERED REVEAL — driven by G.battleReveal: one die per round step, "Tap to defend" / "Tap to attack", the opponent's summon card with its HP, the last strike, "Waiting on Ann…"; stays up through every round, then the normal result screen) · v1.2 (2026-12-08, player v0.6.33: STAGGERED dice — when G.battleRoll.mode is 'staggered' each player rolls one die per tap, in turn: defender ⚪ → attacker ⚫ → attacker ⚪ → defender ⚫) · v1.1 (2026-11-28, player v0.5.85: v3 shows ATK ×N / DEF ×N) · v1.0 (2026-11-15, player v0.5.71: IN THE GAME, loaded by player.html) · v0.3 (ATK / DEF wording, top margin 88) · v0.2 (2026-11-15; v0.2 = top-aligned: header and tray stay put, callouts only add below) · v0.1 (2026-11-15) — BATTLE DICE ON THE PHONE, 3D version. Also used by /player-dice-lab.html.
 // Replaces player-battledice.js (v1.0) when it goes into the game. Same server messages (G.battleRoll, roll_battle_dice).
 // The movement roll's felt tray, with a black die (your hit) and a white die (the hit you take), numbers on the faces.
 // Tap the tray → the dice shake while the server rolls → they tumble in and land → one callout per die under the tray.
@@ -67,11 +67,6 @@ window.PBD3 = PBD3;   // the Phone Dice Lab reads and tunes it
     return { st, sh, die };
   }
   function clearTray() { tray.querySelectorAll('.dt-stage,.dt-fx').forEach(e => e.remove()); }
-  function idle() {   // resting dice before the tap, tilted like the movement roll's
-    clearTray();
-    [[6, -1, 16, false], [3, 1, -20, true]].forEach(([v, side, rz, white]) => { const { die } = stage(side, white); const [rx, ry] = FACE_ROT[v];
-      die.style.transform = `rotateX(${rx - 14}deg) rotateY(${ry + 18 * side}deg) rotateZ(${rz}deg)`; });
-  }
   function shake(slot) {
     const an = [...tray.querySelectorAll('.dt-stage')].filter(st => !slot || st.dataset.slot === slot).map(st => st.animate([{ transform: 'translate(0,0) rotate(0)' }, { transform: 'translate(-4px,-6px) rotate(-8deg)' }, { transform: 'translate(4px,-3px) rotate(7deg)' }, { transform: 'translate(0,0) rotate(0)' }], { duration: 260, iterations: Infinity }));
     return () => an.forEach(a => { try { a.cancel(); } catch (e) {} });
@@ -86,35 +81,6 @@ window.PBD3 = PBD3;   // the Phone Dice Lab reads and tunes it
       d.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(${Math.cos(ang) * r}px,${Math.sin(ang) * r}px) scale(.2)`, opacity: 0 }], { duration: 800, easing: 'cubic-bezier(.15,.8,.3,1)', fill: 'forwards' }).onfinish = () => d.remove(); }
   }
   // tumble in from above, two bounces, land on the server's faces (the movement roll's throw, black then white)
-  function throwDice(b, w, color, onLand) {
-    clearTray();
-    const red = reduced(), dur = red ? 650 : PBD3.throwMs, sz = PBD3.size;
-    setTimeout(playRoll, red ? 0 : 120);
-    [[b, false], [w, true]].forEach(([v, white], i) => {
-      const side = i ? 1 : -1, { st, sh, die } = stage(side, white), delay = i * PBD3.stagger;
-      st.style.opacity = 0;
-      const [rx, ry] = FACE_ROT[v] || [0, 0];
-      const spinX = (red ? 360 : 720 + Math.floor(Math.random() * 2) * 360) * PBD3.spin * (Math.random() < .5 ? 1 : -1), spinY = (red ? 360 : 1080) * PBD3.spin * side;
-      const sx = side * (70 + Math.random() * 40), sy = -(140 + Math.random() * 30) * PBD3.bounce, bb = PBD3.bounce;
-      const T = (x, y, f, sc = 1) => `translate(${x}px,${y}px) rotateX(${rx + spinX * (1 - f)}deg) rotateY(${ry + spinY * (1 - f)}deg) scale(${sc})`;
-      setTimeout(() => {
-        die.animate(red ? [{ transform: T(0, -30, 0) }, { transform: T(0, 0, 1) }] : [
-          { transform: T(sx, sy, 0, 1.15), offset: 0 }, { transform: T(sx * .35, sy * .1, .45, 1.05), offset: .38 },
-          { transform: T(sx * .08, 0, .75), offset: .58 }, { transform: T(sx * .03, -18 * bb, .9), offset: .72 },
-          { transform: T(0, 0, .98), offset: .86 }, { transform: T(0, -6 * bb, 1), offset: .93 }, { transform: T(0, 0, 1), offset: 1 }
-        ], { duration: dur, easing: 'cubic-bezier(.3,.1,.3,1)', fill: 'forwards' });
-        st.animate([{ opacity: 0 }, { opacity: 1 }], { duration: dur * .3, fill: 'forwards' });   // fade the stage, never the die
-        sh.animate([{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'scale(1)' }], { duration: dur * .6, fill: 'forwards' });
-        setTimeout(() => {
-          const x = parseFloat(st.style.left) + sz / 2, y = parseFloat(st.style.top) + sz / 2;
-          if (v === 1 && PBD3.critFx) st.animate([{ transform: 'scale(1)' }, { transform: 'scale(.9,.84)' }, { transform: 'scale(1)' }], { duration: 220 });
-          else if (!red) ring(x, y, sz, color || '#c9a05a');
-          if (v === 6 && PBD3.critFx && !red) sparks(x, y, white ? '#7ee0a0' : '#ffd77a', 14, 90);
-        }, dur);
-      }, delay);
-    });
-    setTimeout(() => { buzz(b === 6 || w === 6 ? [40, 40, 120] : (b === 1 || w === 1) ? [90] : 40); try { onLand && onLand(); } catch (e) {} }, dur + PBD3.stagger + 40);
-  }
   // v1.2: STAGGERED — throw one die into its slot (the other die stays where it is)
   function throwOne(v, white, color, onLand, center) {
     if (center) tray.querySelectorAll('.dt-stage').forEach(e => e.remove());   // v1.3: one die in the middle
@@ -155,26 +121,6 @@ window.PBD3 = PBD3;   // the Phone Dice Lab reads and tunes it
     if (!l) { l = document.createElement('div'); l.className = 'dt-label'; tray.appendChild(l); }
     if (l.textContent !== txt) l.textContent = txt;
     tray.classList.add('idle');
-  }
-  function updateStagger(R, side) {
-    const mine = (R.parts && R.parts[side]) || {}, other = side === 'att' ? 'def' : 'att', theirs = (R.parts && R.parts[other]) || {};
-    const me = G.players[myIdx];
-    ['b', 'w'].forEach(d => {
-      if (mine[d] != null && !state.landed[d]) { state.landed[d] = 1; if (state.stopShake) { state.stopShake(); state.stopShake = null; }
-        throwOne(mine[d], d === 'w', me && me.color, () => addCallout(d === 'w', mine[d])); }
-    });
-    const turn = R.turn, myTurn = !!(turn && turn.side === side);
-    if (myTurn && state.tappedStep !== R.step) setLabel('TAP TO ROLL ' + DIE_WORD(turn.die).toUpperCase());
-    else setLabel('');
-    const f = el.querySelector('#pbd3-foot'); if (!f) return;
-    const foe = el.dataset.foe, show = (d) => theirs[d] != null ? `${DIE_DOT(d)} ${theirs[d]}` : `${DIE_DOT(d)} –`;
-    const line = `<div style="font:600 12px Inter;color:#8f8aa8;margin-bottom:6px">${foe}: ${show('w')} · ${show('b')}</div>`;
-    const txt = !turn ? 'Watch the board ⚔'
-      : myTurn ? (state.tappedStep === R.step ? 'Rolling…' : `Your turn: roll your ${DIE_DOT(turn.die)} ${DIE_WORD(turn.die)} die`)
-      : `Waiting for ${foe} to roll their ${DIE_DOT(turn.die)} ${DIE_WORD(turn.die)} die…`;
-    const auto = (R[side] && R[side].auto) ? '<div style="font:600 11px Inter;color:#6f6a90;margin-top:4px">Rolled for you</div>' : '';
-    const html = line + `<div style="font:600 14px Inter;color:${myTurn ? '#ffd77a' : '#b9b4d2'}">${txt}</div>` + auto;
-    if (f.dataset.h !== html) { f.dataset.h = html; f.innerHTML = html; }
   }
 
   // ── v1.3: STAGGERED REVEAL (G.battleReveal) ──────────────────────────────────────────────────────────────────
@@ -279,52 +225,7 @@ window.PBD3 = PBD3;   // the Phone Dice Lab reads and tunes it
     const chip = `<span class="pbd3-chip" style="${white ? 'background:#f2efe6;color:#15131f;border:2px solid #c9c4b4' : 'background:#15131f;color:#f2efe6;border:2px solid #7a6fc0'}">${v}</span>`;
     return `<div class="bfx ${tone}">${chip}<div class="bfx-main"><div class="bfx-name">${word}</div><div class="bfx-text">${white ? 'DEF' : 'ATK'} ×${(G && G.battleRules === 'v3') ? v : m}</div></div><div class="bfx-val">${val}</div></div>`;
   }
-  function showCallouts(mine) {
-    const box = el.querySelector('#pbd3-co'); if (!box) return; box.innerHTML = '';
-    [[false, mine.b], [true, mine.w]].forEach(([white, v], i) => setTimeout(() => {
-      box.insertAdjacentHTML('beforeend', callout(white, v)); const r = box.lastElementChild;
-      if (r && !reduced()) r.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: PBD3.coFadeMs, easing: 'ease-out', fill: 'backwards' });
-    }, i * PBD3.coGap));
-  }
 
-  function build(R, side) {
-    if (!el) { el = document.createElement('div'); el.id = 'pbd3'; document.body.appendChild(el); }
-    const att = G.players[R.attIdx], def = R.defIdx != null ? G.players[R.defIdx] : null;
-    const tile = att ? G.board[att.position] : null, defSummon = tile && tile.summon ? tile.summon.name : 'the defender';
-    const attSummon = G.pendingAttackerSummon ? G.pendingAttackerSummon.name : 'their summon';
-    const foe = side === 'att' ? (def ? def.name : 'the wild monster') : (att ? att.name : 'The attacker');
-    const head = side === 'att'
-      ? `<div style="font:700 13px Inter;letter-spacing:.2em;text-transform:uppercase;color:#a99fe0">Battle</div><div style="font:700 22px Georgia,serif;color:#ffd77a;line-height:1.25">${esc(attSummon)} attacks ${esc(defSummon)}</div>`
-      : `<div style="font:700 13px Inter;letter-spacing:.2em;text-transform:uppercase;color:#e2685f">You are under attack</div><div style="font:700 22px Georgia,serif;color:#ffd77a;line-height:1.25">${esc(foe)} sends ${esc(attSummon)} at your ${esc(defSummon)}</div>`;
-    el.innerHTML = head + `<div class="dice-tray idle" id="pbd3-tray" style="height:${PBD3.trayH}px;margin-top:6px"><div class="dt-label">TAP TO ROLL</div>`
-      + `<div class="pbd3-floor" style="left:calc(50% - ${PBD3.gap}px)">ATK</div><div class="pbd3-floor" style="left:calc(50% + ${PBD3.gap}px)">DEF</div></div>`
-      + `<div class="bfx-list" id="pbd3-co"></div><div id="pbd3-foot"></div>`;
-    el.dataset.foe = foe;
-    tray = el.querySelector('#pbd3-tray');
-    tray.addEventListener('click', () => {
-      const R1 = G && G.battleRoll;
-      if (R1 && R1.mode === 'staggered') {   // v1.2: one die per tap, only on my turn
-        if (!state || !R1.turn || R1.turn.side !== side || state.tappedStep === R1.step) return;
-        state.tappedStep = R1.step; setLabel(''); state.stopShake = shake(R1.turn.die); buzz(30);
-        if (typeof send === 'function') send('roll_battle_dice', { seq: R1.seq });
-        return;
-      }
-      if (!state || state.tapped || state.thrown) return;
-      state.tapped = true; tray.classList.remove('idle'); const l = tray.querySelector('.dt-label'); if (l) l.remove();
-      state.stopShake = shake(); buzz(30);
-      if (typeof send === 'function') send('roll_battle_dice');
-    });
-    el.style.paddingTop = PBD3.topPad + 'px';   // v0.2
-    el.style.display = 'flex';
-    idle();
-  }
-  function foot(R, side) {
-    const f = el && el.querySelector('#pbd3-foot'); if (!f) return;
-    const mine = R[side], theirs = R[side === 'att' ? 'def' : 'att'];
-    const txt = !mine ? '' : !theirs ? `Waiting for ${el.dataset.foe} to roll…` : 'Watch the board ⚔';
-    const auto = mine && mine.auto ? '<div style="font:600 11px Inter;color:#6f6a90;margin-top:4px">Rolled for you</div>' : '';
-    const html = txt + auto; if (f.dataset.h !== html) { f.dataset.h = html; f.innerHTML = html; }
-  }
   function hide() { if (el) el.style.display = 'none'; if (state && state.stopShake) state.stopShake(); seq = null; state = null; }
 
   function update() {
@@ -339,19 +240,7 @@ window.PBD3 = PBD3;   // the Phone Dice Lab reads and tunes it
         return;
       }
       if (state && state.rv != null) { hide(); }
-      const R = G && G.battleRoll;
-      if (!R || myIdx == null || (R.attIdx !== myIdx && R.defIdx !== myIdx) || G.phase !== 'resolve:battle') { if (el && el.style.display !== 'none') hide(); return; }
-      const side = R.attIdx === myIdx ? 'att' : 'def';
-      if (seq !== R.seq) { seq = R.seq; state = { tapped: false, thrown: false, stopShake: null, landed: {}, tappedStep: null }; build(R, side); if (side === 'def') buzz([60, 60, 60]); }
-      if (R.mode === 'staggered') { updateStagger(R, side); return; }   // v1.2
-      const mine = R[side];
-      if (mine && !state.thrown) {   // my roll is in (tapped, or rolled for me): throw
-        state.thrown = true; if (state.stopShake) state.stopShake();
-        tray.classList.remove('idle'); const l = tray.querySelector('.dt-label'); if (l) l.remove();
-        const me = G.players[myIdx];
-        throwDice(mine.b, mine.w, me && me.color, () => showCallouts(mine));
-      }
-      foot(R, side);
+      if (el && el.style.display !== 'none') hide();   // v1.9: no fight of mine is being revealed (the 'together' G.battleRoll tray is gone)
     } catch (e) { console.warn('[dice3d]', e); }
   }
   const origRender = render;

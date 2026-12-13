@@ -30,7 +30,7 @@ function hostSkipBlockReason() {
   if (G.pausedFor) return 'The game is paused — use Remove for a disconnected player';
   if (G.phase === 'setup' && G.autoSetupRunning) return 'Auto Setup is running';
   if (!HOST_SKIPPABLE.includes(G.phase)) return 'Something is resolving — try again in a moment';
-  if (G.battleRoll && G.battleRoll.att && G.battleRoll.def) return 'The battle is starting — try again in a moment';   // v1.0.159
+   // v1.0.159
   return null;
 }
 
@@ -70,14 +70,9 @@ function serializeShopMonster(m) { return { ...monCore(m), ...monExt(m), isSpeci
 // Temple offer (always special)
 function serializeTempleMonster(m) { return { ...monCore(m), ...monSpecial(m), isSpecial:true, charm:false }; }
 
-// v1.0.239: during a staggered reveal's first round the pre-battle view is served (the battle is already resolved underneath)
+// v1.0.239: the staggered reveal's public view rides on every state (v1.0.258: the old held pre-battle view is gone — unused since v1.0.245)
 function publicState() {
   const R = G && G.battleReveal;
-  if (R && !R.released && typeof _revealHeld !== 'undefined' && _revealHeld.has(G.roomCode)) {
-    const s = Object.assign({}, _revealHeld.get(G.roomCode));
-    s.battleRoll = _revealRoll(R); s.battleReveal = _revealPub(R); s.diceOrder = 'staggered';
-    return s;
-  }
   const s = _publicStateCore();
   s.battleReveal = R ? _revealPub(R) : null;
   return s;
@@ -182,17 +177,13 @@ function _publicStateCore() {
     lastWildCard: G.lastWildCard || null,
     wcTable: G.wcTable || null,   // v1.0.110
     skipSetup: !!G.skipSetup,               // v1.0.112
-    battleDice: G.battleDice !== false,      // v1.0.159
+    battleDice: true,      // v1.0.159 (v1.0.258: always on; kept for older clients)
     battleRules: G.battleRules === 'v3' ? 'v3' : 'v1',   // v1.0.178
     diceTables: G.battleRules === 'v3'   // v1.0.178: v3 dice shown relative to rolling a 3 (hit ×N/3, damage taken ×3/N)
       ? { black: [1/3, 2/3, 1, 4/3, 5/3, 2].map(x => +x.toFixed(3)), white: [3, 1.5, 1, 0.75, 0.6, 0.5] }
       : { black: DICE_BLACK, white: DICE_WHITE },
-    battleRoll: G.battleRoll ? { seq: G.battleRoll.seq, attIdx: G.battleRoll.attIdx, defIdx: G.battleRoll.defIdx, att: G.battleRoll.att, def: G.battleRoll.def,
-                                 msLeft: Math.max(0, G.battleRoll.deadline - Date.now()), autoMs: G.battleRoll.mode === 'staggered' ? BATTLE_DICE_MS.step : BATTLE_DICE_MS.auto,
-                                 // v1.0.238: staggered order — mode, step (0-3), order [[side,'b'|'w']…], parts {att:{b,w},def:{b,w}} (null = not rolled yet), turn {side,die} or null
-                                 mode: G.battleRoll.mode || 'together', step: G.battleRoll.step || 0, order: G.battleRoll.order || null, parts: G.battleRoll.parts || null,
-                                 turn: (G.battleRoll.mode === 'staggered' && G.battleRoll.order && G.battleRoll.step < G.battleRoll.order.length) ? { side: G.battleRoll.order[G.battleRoll.step][0], die: G.battleRoll.order[G.battleRoll.step][1] } : null } : null,
-    diceOrder: G.diceOrder === 'staggered' ? 'staggered' : 'together',   // v1.0.238
+    battleRoll: null,              // v1.0.260: the 'together' dice roll is gone (kept null for older clients)
+    diceOrder: 'staggered',        // v1.0.238 · v1.0.260: the only order
     sanction: G.sanction || null,
     lastWheel: G.lastWheel || null,          // v1.0.117: { seq, playerIdx, pos, upright, before, after, jackpot }            // v1.0.115: { seq, playerIdx, offers, pickedPos, omenOffers, result }
     rankings: G.rankings || null,           // v1.0.113: was built in endGame() but never exported — board fell back to its own sort

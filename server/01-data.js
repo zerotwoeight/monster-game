@@ -135,7 +135,7 @@ const NORMALS   = ROSTER.filter(m => !m.isSpecial && !m.rarity);
 // v1.0.147: Iron tier 15✦ → 5✦ (doubles should always feel lucky)
 const WILD_CARD_POOLS = {
   low: [
-    { id:'mend',    name:'Mend',    cost:5, tier:'low',  target:'own_station', get desc() { return `Heal one of your stationed summons for ${BV(20, 40)} HP`; } },
+    { id:'mend',    name:'Mend',    cost:5, tier:'low',  target:'own_station', get desc() { return `Heal one of your stationed summons for 40 HP`; } },
     { id:'stumble', name:'Stumble', cost:5, tier:'low',  target:'player',      desc:'Curse a target player — they skip their dice roll next turn and move exactly 3 spaces' },
     { id:'delay',   name:'Delay',   cost:5, tier:'low',  target:'player',      desc:'Force a target player to skip their shop phase next turn' },
     { id:'jinx',    name:'Jinx',    cost:5, tier:'low',  target:'player',      desc:"Target player's passive mana income next turn is halved" },
@@ -159,7 +159,7 @@ const WILD_CARD_POOLS = {
   ],
   high: [
     { id:'coup',     name:'Coup',     cost:60, tier:'high', target:'coup',    desc:'Sacrifice one summon from your hand to seize any occupied enemy tile. Their stationed summon defects — it stays on the tile and now fights for you.' },
-    { id:'plague',   name:'Plague',   cost:60, tier:'high', target:'player',  get desc() { return `All of a target player's stationed summons lose ${BV(20, 40)} HP`; } },
+    { id:'plague',   name:'Plague',   cost:60, tier:'high', target:'player',  get desc() { return `All of a target player's stationed summons lose 40 HP`; } },
     { id:'windfall', name:'Windfall', cost:60, tier:'high', target:'self',    desc:'Your passive mana income next turn is tripled' },
     { id:'shatter',  name:'Shatter',  cost:60, tier:'high', target:'shatter', desc:'Destroy any 2 stationed summons on the board; both tiles go neutral' },
     { id:'flurry',   name:'Flurry',   cost:60, tier:'high', target:'self',    desc:'Your next attack strikes twice: attack, counter, then a second strike' },   // v1.0.151
@@ -353,7 +353,7 @@ function ruleStats(m, rules) {
   const frac = m.maxHp ? m.hp / m.maxHp : 1;
   return Object.assign(m, { atk, def, maxHp, hp: Math.max(1, Math.round(maxHp * frac)) });
 }
-function rosterView(t) { return isV3() ? ruleStats({ ...t }, 'v3') : t; }
+function rosterView(t) { return ruleStats({ ...t }, 'v3'); }
 
 function makeSummon(templateId) {
   const t0 = ROSTER.find(r => r.id === templateId);

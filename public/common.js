@@ -1,4 +1,5 @@
-// Summoner's Gambit — shared client helpers (common.js v0.1.3)
+// Summoner's Gambit — shared client helpers (common.js v0.1.4)
+// v0.1.4 (2026-12-11): tile art is WebP (PNG masters archived)
 // v0.1.3: monsterStillSrc() + sgArtAnim(); summonImg() returns frame-1 stills when window.SG_STILL_ART is set (phone)
 // v0.1.2: SX_TIMING — Sanction reveal beats shared by the board animation and the phone
 // Loaded by board.html AND player.html before their inline scripts.
@@ -9,13 +10,13 @@ const TYPE_COLOR  = {Light:'#e0c07a',Dark:'#6b6b7a',Arcane:'#7f92e8',Undead:'#5f
 const TYPE_STRONG = {Light:'Undead',Dark:'Beast',Arcane:'Dark',Undead:'Arcane',Beast:'Nature',Nature:'Light'};
 const SPECIAL_ICONS = {start:'✦',temple:'❖',chest:'❖',heal:'❖',healing:'❖',mana:'❖','mana well':'❖',well:'❖'};
 const TILE_IMG = {
-  Light:'/img/tiles/tile-light.png', Dark:'/img/tiles/tile-dark.png',
-  Arcane:'/img/tiles/tile-arcane.png', Undead:'/img/tiles/tile-undead.png',
-  Beast:'/img/tiles/tile-beast.png', Nature:'/img/tiles/tile-nature.png',
-  chest:'/img/tiles/tile-chest.png', heal:'/img/tiles/tile-heal.png',
-  healing:'/img/tiles/tile-heal.png', temple:'/img/tiles/tile-temple.png',
-  start:'/img/tiles/tile-well.png', well:'/img/tiles/tile-well.png',
-  mana:'/img/tiles/tile-well.png', 'mana well':'/img/tiles/tile-well.png'
+  Light:'/img/tiles/tile-light.webp', Dark:'/img/tiles/tile-dark.webp',
+  Arcane:'/img/tiles/tile-arcane.webp', Undead:'/img/tiles/tile-undead.webp',
+  Beast:'/img/tiles/tile-beast.webp', Nature:'/img/tiles/tile-nature.webp',
+  chest:'/img/tiles/tile-chest.webp', heal:'/img/tiles/tile-heal.webp',
+  healing:'/img/tiles/tile-heal.webp', temple:'/img/tiles/tile-temple.webp',
+  start:'/img/tiles/tile-well.webp', well:'/img/tiles/tile-well.webp',
+  mana:'/img/tiles/tile-well.webp', 'mana well':'/img/tiles/tile-well.webp'
 };
 
 // ── Unique ids for inline SVG defs (prefix keeps board/player ids distinct) ────

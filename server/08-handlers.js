@@ -273,7 +273,7 @@ const handlers = {
     const prev = tileOmen(tile);
     tile.omen = { id, byIdx: p.idx, ownerIdx: tile.ownerId, iid: tile.summonInstance.iid, placedTurn: G.turnCount };
     let healed = 0;
-    if (id === 'mercys_touch') { const m = tile.summonInstance; healed = Math.min(BV(15, 30), m.maxHp - m.hp); m.hp += healed; }
+    if (id === 'mercys_touch') { const m = tile.summonInstance; healed = Math.min(30, m.maxHp - m.hp); m.hp += healed; }
     const owner = G.players[tile.ownerId];
     log(`🔮 ${p.name} places ${OMENS[id].name} (${OMENS[id].kind}) on ${owner ? owner.name + "'s" : 'a'} tile ${tile.pos}${prev ? ` — replaces ${OMENS[prev.id].name}` : ''}${healed ? ` · heals ${healed} HP` : ''}`);
     // v1.0.121: the tile's owner gets a notice once the board has revealed it (delivered in advanceTurn)
@@ -336,12 +336,11 @@ const handlers = {
         if (!tile) { tile = G.board.find(t => t.ownerId == null && !t.summonInstance && t.pos !== 0) || G.board[1]; tile.ownerId = d.idx; tile.neverOwned = false; }
         const dm = makeSummon(data.def || 'dawnguard'); tile.summonInstance = dm; tile.summonId = dm.iid;
         const am = makeSummon(data.att || 'solar_knight'); a.hand = [am].concat((a.hand || []).filter(h => h.id !== am.id)).slice(0, 4);
-        if (data.order) G.diceOrder = data.order === 'staggered' ? 'staggered' : 'together';
         G.battleRoll = null; _revealClear(); G.pendingAttackerSummon = null; G.lastBattle = null; G.stalemateData = null; G.turnSummary = null; G.pendingLanding = null;
         G.pendingWildCard = false; G.wcTable = null; G.wildCardDrawn = null; G.wildCardPending = null; G.roundCallout = null;
         G.currentPlayer = a.idx; a.position = tile.pos; G.phase = 'resolve:battle';
         _diceTimer(G.roomCode, 'auto', null); _diceTimer(G.roomCode, 'wait', null); _diceTimer(G.roomCode, 'step', null);
-        log(`🧪 Battle Lab: ${a.name}'s ${am.name} vs ${d.name}'s ${dm.name} on tile ${tile.pos} (dice ${G.diceOrder})`);
+        log(`🧪 Battle Lab: ${a.name}'s ${am.name} vs ${d.name}'s ${dm.name} on tile ${tile.pos}`);
         res = { pos: tile.pos, attIid: am.iid };
       } break;
       case 'phase':     G.phase = data.v; if (data.pos != null && G.sanction) G.sanction.pickedPos = data.pos; break;
@@ -353,44 +352,22 @@ const handlers = {
 
   // v1.0.112: host-only lobby toggle
   // v1.0.159: host-only lobby toggle — battle dice on / off
-  set_battle_dice(ws, conn, data) {
-    if (!G || G.phase !== 'lobby') return sendError(ws, 'Not in lobby');
-    if (!conn.isBoard || conn.isSpectator) return sendError(ws, 'Only the host can change battle dice');
-    G.battleDice = !!(data && data.on);
-    log(`⚙ Battle dice: ${G.battleDice ? 'On' : 'Off (flat +0 to 3 roll)'}`);
-    broadcast();
-  },
+  // v1.0.258: set_battle_dice removed — battle dice are always on (the flat +0–3 roll is retired)
 
-  // v1.0.238: host-only — battle dice order 'together' / 'staggered' (any time except while dice are rolling; the Battle Lab sets it mid-game)
-  set_dice_order(ws, conn, data) {
-    if (!G) return;
-    if (!conn.isBoard || conn.isSpectator) return sendError(ws, 'Only the host can change the dice order');
-    if (G.battleRoll) return sendError(ws, 'The dice are rolling');
-    G.diceOrder = (data && data.order === 'staggered') ? 'staggered' : 'together';
-    log(`⚙ Battle dice order: ${G.diceOrder === 'staggered' ? 'Staggered (one die at a time, defender first)' : 'Together'}`);
-    broadcast();
-  },
+  // v1.0.260: set_dice_order removed — staggered is the only dice order
 
   // v1.0.178: host-only lobby toggle — battle rules v1 / v3. Re-applies base stats to every hand (dealt at join).
   set_battle_rules(ws, conn, data) {
     if (!G || G.phase !== 'lobby') return sendError(ws, 'Not in lobby');
     if (!conn.isBoard || conn.isSpectator) return sendError(ws, 'Only the host can change battle rules');
     G.battleRules = 'v3';   // v1.0.211: v1 retired — always v3
-    G.battleDice = true;   // both rule sets use the battle dice
     for (const p of G.players) for (const m of (p.hand || [])) ruleStats(m, G.battleRules);
     log(`⚙ Battle rules: ${G.battleRules}`);
     broadcast();
   },
 
-  // v1.0.161: the host board has shown every battle die landing plus the hold → start the fight now
-  battle_dice_settled(ws, conn, data) {
-    if (!conn.isBoard || conn.isSpectator || !G) return;
-    const RV = G.battleReveal;   // v1.0.239: the board has landed round 1's dice → start the fight
-    if (RV && RV.waitSettle && !RV.released && RV.seq === (data && data.seq)) { _revealRelease(RV.seq); return; }
-    const R = G.battleRoll; if (!R || !R.started || R.seq !== (data && data.seq)) return;
-    _battleDiceStart(R.seq);
-    broadcast();
-  },
+  // v1.0.161 · v1.0.260: no-op — staggered fights never wait for the board's settle (older boards may still send it)
+  battle_dice_settled() {},
 
   // v1.0.247: a fighter tapped Got it on the battle result (staggered fights wait for both)
   battle_ack(ws, conn, data) {
@@ -411,13 +388,7 @@ const handlers = {
       broadcast();
       return;
     }
-    const R = G && G.battleRoll;
-    if (!R) return sendError(ws, 'No battle dice to roll');
-    const side = conn.playerIdx === R.attIdx ? 'att' : conn.playerIdx === R.defIdx ? 'def' : null;
-    if (!side) return sendError(ws, 'Not your battle');
-    if (R[side]) return;
-    _battleRollSide(side, false);
-    broadcast();
+    return sendError(ws, 'No battle dice to roll');   // v1.0.260: the 'together' roll is gone
   },
 
   set_skip_setup(ws, conn, data) {
@@ -431,7 +402,6 @@ const handlers = {
   start_game(ws, conn, data) {
     if (!G || G.phase !== 'lobby') return sendError(ws, 'Not in lobby');
     if (!conn.isBoard) return sendError(ws, 'Only the host can start the game'); // v1.0.89
-    G.diceOrder = 'staggered';   // v1.0.256: every game plays staggered dice (user 2026-12-09); 'together' stays for the Battle Lab only
     // Remove lobby slots that disconnected and never came back before game start
     const before = G.players.length;
     G.players = G.players.filter(p => p.isConnected);
@@ -449,7 +419,7 @@ const handlers = {
     if (data && data.roundLimit && [10,20,30].includes(Number(data.roundLimit))) {
       G.roundLimit = Number(data.roundLimit);
     }
-    G.battleRules = 'v3'; G.battleDice = true;   // v1.0.211: v3 locked in (old saved rooms included)
+    G.battleRules = 'v3';   // v1.0.211: v3 locked in (old saved rooms included)
     for (const p of G.players) for (const m of (p.hand || [])) ruleStats(m, G.battleRules);
     log(`🎮 Game started! ${G.roundLimit} rounds per player · battle rules ${G.battleRules}`);
     startSetupPhase();
@@ -848,34 +818,22 @@ const handlers = {
   // runs once both players have rolled or the 12 s window has closed.
   attack(ws, conn, data) {
     if (!guardTurn(ws, conn, ['resolve:battle'])) return;
-    if (G.battleDice === false) return handlers._attack_resolve(ws, conn, data);
-    if (G.battleRoll) return sendError(ws, 'The dice are rolling');
+    if (G.battleReveal && !G.battleReveal.acked) return sendError(ws, 'The dice are rolling');   // v1.0.260
     const p = G.players[G.currentPlayer];
     const tile = G.board[p.position];
     if (!tile.summonInstance) return sendError(ws, 'No defender on tile');
     const m = p.hand.find(h => h.iid === data.iid);
     if (!m) return sendError(ws, 'Summon not in hand');
-    const seq = (G.battleRollSeq = (G.battleRollSeq || 0) + 1), code = G.roomCode;
-    G.battleRoll = { seq, attIdx: G.currentPlayer, defIdx: (tile.ownerId != null && G.players[tile.ownerId]) ? tile.ownerId : null, iid: m.iid, att: null, def: null, deadline: Date.now() + BATTLE_DICE_MS.auto };
+    const seq = (G.battleRollSeq = (G.battleRollSeq || 0) + 1);
     G.pendingAttackerSummon = serializeBoardMonster(m);   // v1.0.233: shared helper (adds Parry / Aegis / Disarm badges)
-    if (G.diceOrder === 'staggered') {   // v1.0.239: STAGGERED REVEAL — the fight is rolled and resolved now, then shown one round (2 taps) at a time
-      log(`🎲 ${p.name} sends ${m.name} into battle — one die at a time, a round per strike`);
-      G.battleRoll = null;
-      if (!_revealStart(seq, G.currentPlayer, m.iid)) broadcast();
-      return;
-    }
-    log(`🎲 ${p.name} sends ${m.name} into battle — both sides roll their dice`);
-    // bots, wild monsters, eliminated and disconnected players roll by themselves; everyone else gets 12 s to tap
-    const absent = idx => { const q = idx == null ? null : G.players[idx]; return !q || q.isBot || q.eliminated || q.isConnected === false; };
-    const early = ['att', 'def'].filter(sd => absent(sd === 'att' ? G.battleRoll.attIdx : G.battleRoll.defIdx));
-    if (early.length) scheduleRoomAction(code, () => { if (G.battleRoll && G.battleRoll.seq === seq) { early.forEach(sd => _battleRollSide(sd, true)); broadcast(); } }, BATTLE_DICE_MS.bot);
-    _diceTimer(code, 'auto', scheduleRoomAction(code, () => { if (G.battleRoll && G.battleRoll.seq === seq) { ['att', 'def'].forEach(sd => _battleRollSide(sd, true)); broadcast(); } }, BATTLE_DICE_MS.auto));   // v1.0.162: cancelled once both have rolled
-    broadcast();
+    // v1.0.239 STAGGERED REVEAL (the only dice order since v1.0.260): the fight is rolled and resolved now, then shown one round (2 taps) at a time
+    log(`🎲 ${p.name} sends ${m.name} into battle — one die at a time, a round per strike`);
+    if (!_revealStart(seq, G.currentPlayer, m.iid)) broadcast();
   },
 
   _attack_resolve(ws, conn, data) {
     if (!guardTurn(ws, conn, ['resolve:battle'])) return;
-    if (G.battleDice !== false && !_battleDice) return sendError(ws, 'Roll the dice first');   // v1.0.159: not callable from a client
+    if (!_battleDice) return sendError(ws, 'Roll the dice first');   // v1.0.159: not callable from a client (v1.0.258: no flat-roll path any more)
     const p = G.players[G.currentPlayer];
     const tile = G.board[p.position];
     const defOwner = G.players[tile.ownerId] || _wildOwner();   // v1.0.152: a wild monster fights for nobody
@@ -922,17 +880,17 @@ const handlers = {
     // Weapon Smith aura — +5 ATK to attacker per copy IN HAND of attacker (stacks, per xlsx)
     const weaponSmithCount = p.hand.filter(m => m.id === 'weapon_smith').length;
     if (weaponSmithCount > 0) {
-      attM.atk += weaponSmithCount * BV(5, 1);
+      attM.atk += weaponSmithCount * 1;
       log(`⚒️ Weapon Smith ×${weaponSmithCount}: ${attM.name} ATK → ${attM.atk}`);
-      fx('att', 'Weapon Smith', `${weaponSmithCount} in hand: +${weaponSmithCount * BV(5, 1)} ATK`, `+${weaponSmithCount * BV(5, 1)} ATK`, 'good');
+      fx('att', 'Weapon Smith', `${weaponSmithCount} in hand: +${weaponSmithCount * 1} ATK`, `+${weaponSmithCount * 1} ATK`, 'good');
     }
 
     // Forge aura — +5 DEF to defender per copy stationed by defending player (stacks)
     const forgeCount = G.board.filter(t => t.ownerId === tile.ownerId && t.summonInstance && t.summonInstance.id === 'forge').length;
     if (forgeCount > 0) {
-      defM.def += forgeCount * BV(5, 1);
+      defM.def += forgeCount * 1;
       log(`🔩 Forge ×${forgeCount}: ${defM.name} DEF → ${defM.def}`);
-      fx('def', 'Forge', `${forgeCount} stationed: +${forgeCount * BV(5, 1)} DEF`, `+${forgeCount * BV(5, 1)} DEF`, 'good');
+      fx('def', 'Forge', `${forgeCount} stationed: +${forgeCount * 1} DEF`, `+${forgeCount * 1} DEF`, 'good');
     }
 
     // v1.0.119: Omens on the defending tile
@@ -941,14 +899,14 @@ const handlers = {
       const O = OMENS[_om.id];
       if (_om.id === 'saints_ward' || _om.id === 'withering_brand') {
         const d0 = defM.def, up = _om.id === 'saints_ward';
-        defM.def = Math.max(0, isV3() ? +(defM.def * (up ? 1.2 : 0.8)).toFixed(2) : Math.round(defM.def * (up ? 1.2 : 0.8)));
+        defM.def = Math.max(0, +(defM.def * (up ? 1.2 : 0.8)).toFixed(2));
         log(`🔮 ${O.name}: ${defM.name} DEF ${d0} → ${defM.def}`);
         fx('def', `${O.name} (Omen)`, `${up ? '+' : '−'}20% DEF on this tile`, `${up ? '+' : '−'}20% DEF`, up ? 'good' : 'bad');
       }
       if (_om.id === 'kindled_blade') { defM._kindled = true; }
       if (_om.id === 'shackled_will') { defM._shackled = true; }
       if (_om.id === 'echoing_hymn') {
-        const h0 = attM.hp; attM.hp = Math.max(1, attM.hp - BV(8, 15));
+        const h0 = attM.hp; attM.hp = Math.max(1, attM.hp - 15);
         log(`🎶 Echoing Hymn: ${attM.name} takes ${h0 - attM.hp} damage before the battle`);
         fx('att', 'Echoing Hymn (Omen)', `Took ${h0 - attM.hp} damage before the battle`, `−${h0 - attM.hp} HP`, 'bad');
       }
@@ -1052,7 +1010,6 @@ const handlers = {
   preview_attacker(ws, conn, data) {
     if (G.phase !== 'resolve:battle') return;
     if (conn.playerIdx !== G.currentPlayer) return;
-    if (G.battleRoll) return;   // v1.0.159: committed, the dice are rolling
     const p = G.players[G.currentPlayer];
     if (data.iid == null) {
       G.pendingAttackerSummon = null;
@@ -1065,7 +1022,6 @@ const handlers = {
 
   retreat(ws, conn, data) {
     if (!guardTurn(ws, conn, ['resolve:battle'])) return;
-    if (G.battleRoll) return sendError(ws, 'The dice are rolling');   // v1.0.159: committed
     const p = G.players[G.currentPlayer];
     const penalty = Math.min(p.mana, MANA_PENALTY);
     p.mana -= penalty;
@@ -1111,7 +1067,7 @@ const handlers = {
     if (!m) return sendError(ws, 'No summon to heal');
     if (m.hp >= m.maxHp) return sendError(ws, 'Already at full HP');
     if (!canSpend(p, 5)) return sendError(ws, 'Need 6✦ to heal (keep 1✦)');   // v1.0.229
-    const healed = Math.min(BV(20, 40), m.maxHp - m.hp);
+    const healed = Math.min(40, m.maxHp - m.hp);
     p.mana -= 5;
     m.hp += healed;
     p.healCount++;
@@ -1211,7 +1167,7 @@ const handlers = {
     if (_healJustDone()) return;   // v1.0.160: already healed, the turn is about to move on (double tap / bot double send)
     const p = G.players[G.currentPlayer];
     const SHRINE_COST = 10;
-    const SHRINE_HEAL = BV(10, 25);
+    const SHRINE_HEAL = 25;
     if (!canSpend(p, SHRINE_COST)) return sendError(ws, 'Not enough Mana (need 11 ✦, keep 1✦)');   // v1.0.229
     p.mana -= SHRINE_COST;
     let healed = 0;
@@ -1260,7 +1216,7 @@ const handlers = {
     if (missing <= 0) return sendError(ws, 'Summon already at full HP');
     const chest = G.pendingChest;
     let healed = 0;
-    if (chest.tier === 'Minor')       healed = Math.min(missing, BV(15, 30));
+    if (chest.tier === 'Minor')       healed = Math.min(missing, 30);
     else if (chest.tier === 'Major')  healed = Math.floor(missing * 0.5);
     else                              healed = missing;
     m.hp += healed;
@@ -1573,7 +1529,7 @@ const handlers = {
       const tile = G.board[data.tilePos];
       if (!tile || tile.ownerId !== G.currentPlayer || !tile.summonInstance) return sendError(ws, 'Invalid tile');
       const m = tile.summonInstance;
-      const healed = Math.min(BV(20, 40), m.maxHp - m.hp);
+      const healed = Math.min(40, m.maxHp - m.hp);
       m.hp += healed;
       log(`🃏 Mend healed ${m.name} for ${healed} HP`);
       _wcPlayed('mend', { tilePos: data.tilePos });
@@ -1628,12 +1584,12 @@ const handlers = {
         let hit = 0;
         for (const t of G.board) {
           if (t.ownerId === targetIdx && t.summonInstance) {
-            t.summonInstance.hp = Math.max(1, t.summonInstance.hp - BV(20, 40));   // v1.0.103: was 15
+            t.summonInstance.hp = Math.max(1, t.summonInstance.hp - 40);   // v1.0.103: was 15
             hit++;
           }
         }
-        if (hit > 0) notifyTarget('plague', 'Plague', `All ${hit} of your stationed summon${hit!==1?'s':''} each lost ${BV(20, 40)} HP.`, 'high');
-        log(`🃏 Plague — ${target.name}'s ${hit} summon${hit!==1?'s':''} each lose ${BV(20, 40)} HP`);
+        if (hit > 0) notifyTarget('plague', 'Plague', `All ${hit} of your stationed summon${hit!==1?'s':''} each lost 40 HP.`, 'high');
+        log(`🃏 Plague — ${target.name}'s ${hit} summon${hit!==1?'s':''} each lose 40 HP`);
       }
       if (pending.cardId === 'poach') {
         if (target.hand.length === 0) {

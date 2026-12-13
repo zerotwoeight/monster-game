@@ -34,8 +34,7 @@ function freshGame(roomCode) {
     wcTable: null,           // v1.0.110: { seq, playerIdx, dice, pick, skipped } — drives the board's wild-card table
     skipSetup: false,        // v1.0.112: host lobby toggle — replace setup phase with Auto Setup
     battleRules: 'v3',       // v1.0.178: host lobby toggle — 'v1' (subtract formula + dice tables) or 'v3' (stat-ratio dice). v1.0.211: v1 retired, always 'v3'.
-    diceOrder: 'staggered',   // v1.0.256: staggered is the game's default (user 2026-12-09). v1.0.238: 'together' (each side rolls both dice at once) | 'staggered' (one die at a time: def ⚪ → att ⚫ → att ⚪ → def ⚫)
-    battleDice: true,        // v1.0.159: host lobby toggle — battle dice (black / white) instead of the flat +0 to 3 roll
+    diceOrder: 'staggered',   // v1.0.260: the only order. v1.0.256: staggered is the game's default (user 2026-12-09). v1.0.238: 'together' (each side rolls both dice at once) | 'staggered' (one die at a time: def ⚪ → att ⚫ → att ⚪ → def ⚫)
     battleRoll: null,        // v1.0.159: { seq, attIdx, defIdx, iid, att:{b,w}|null, def:{b,w}|null, deadline } while the dice are being rolled
     autoSetupRunning: false, // v1.0.112: true while autoSetup() is placing (setup actions blocked)
     pendingLanding: null,    // { roll, options:[pos,pos,pos] } — set after roll, cleared on choose_landing
@@ -112,7 +111,11 @@ function inRoom(code, fn) {
   try { return fn(G); } finally { G = prev; }
 }
 
+// v1.0.258: while a staggered fight is being resolved (_revealStart) timers are queued here and broadcasts are skipped,
+// instead of swapping the global functions out. Set and cleared only by _revealStart (09-battle-outcome.js).
+var _battleCapture = null;   // null or { held: [[roomCode, fn, ms], …] }
 function scheduleRoomAction(roomCode, fn, ms) {
+  if (_battleCapture) { _battleCapture.held.push([roomCode, fn, ms]); return null; }
   // v1.0.96: capture the forfeit generation — if the active player forfeits before this
   // fires, the turn was already advanced by forfeitPlayer() and this timer must not run.
   const _r = rooms.get(roomCode);

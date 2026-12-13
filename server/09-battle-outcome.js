@@ -52,8 +52,8 @@ function _onBattleWin(m, ctx) {
   const ad = m.abilityData;
   const side = ctx === 'attack' ? 'att' : 'def';
   if (m.id === 'dawn_striker') {                       // Soulmend
-    const healed = Math.min(BV(8, 15), m.maxHp - m.hp);
-    m.hp = Math.min(m.maxHp, m.hp + BV(8, 15));
+    const healed = Math.min(15, m.maxHp - m.hp);
+    m.hp = Math.min(m.maxHp, m.hp + 15);
     log(`🌅 Soulmend: Dawn Striker heals ${healed} HP on ${ctx} win (now ${m.hp}/${m.maxHp})`);
     fx(side, 'Soulmend', `Healed ${healed} HP after winning`, `+${healed} HP`, 'good');
   }
@@ -85,9 +85,9 @@ function _onSurvive(m, ctx, side) {
     fx(side, 'Undead Resilience', `Survived: +${_stk(2)} DEF permanently (${m.abilityData.cursedRevenantSurvivals} survivals)`, `+${_stk(2)} DEF`, 'good');
   }
   if (m.id === 'iron_hide') {                          // Hardened Shell
-    m.maxHp += BV(3, 8); m.hp += BV(3, 8);
-    log(`🦏 Hardened Shell: Iron Hide survives ${ctx}! +${BV(3, 8)} maxHp permanently (now ${m.hp}/${m.maxHp})`);
-    fx(side, 'Hardened Shell', `Survived: +${BV(3, 8)} max HP permanently (now ${m.maxHp})`, `+${BV(3, 8)} max HP`, 'good');
+    m.maxHp += 8; m.hp += 8;
+    log(`🦏 Hardened Shell: Iron Hide survives ${ctx}! +8 maxHp permanently (now ${m.hp}/${m.maxHp})`);
+    fx(side, 'Hardened Shell', `Survived: +8 max HP permanently (now ${m.maxHp})`, `+8 max HP`, 'good');
   }
 }
 
@@ -175,16 +175,16 @@ function _applyBattleOutcome(outcome, attPlayer, attM, defPlayer, defM, tile, ti
 
     // Defender on-death effects (hit the attacker)
     if (defM.id === 'bone_wraith') {                   // Death Rattle
-      log(`💀 Death Rattle: Bone Wraith's death deals ${BV(12, 25)} damage to ${attM.name} (now ${attM.hp - BV(12, 25)}/${attM.maxHp})`);
-      fx('def', 'Death Rattle', `Dealt ${BV(12, 25)} damage to ${attM.name} on death`, `${BV(12, 25)} dmg`, 'good');
-      _deathEffectDamage(attM, attPlayer, defPlayer, tile, tilePos, BV(12, 25), '💀 Death Rattle', 'att', 'Death Rattle', defM.name);
+      log(`💀 Death Rattle: Bone Wraith's death deals 25 damage to ${attM.name} (now ${attM.hp - 25}/${attM.maxHp})`);
+      fx('def', 'Death Rattle', `Dealt 25 damage to ${attM.name} on death`, `25 dmg`, 'good');
+      _deathEffectDamage(attM, attPlayer, defPlayer, tile, tilePos, 25, '💀 Death Rattle', 'att', 'Death Rattle', defM.name);
     }
     if (defM.id === 'thornling') {                     // Thorn Burst
       _convertTile(tile, 'Nature', 'Thorn Burst');
       fx('def', 'Thorn Burst', `Tile ${tilePos} became Nature`, '→ Nature', 'good');
-      log(`🌿 Thorn Burst: Thornling's death deals ${BV(8, 15)} damage to ${attM.name} and tile ${tilePos} becomes Nature!`);
-      fx('def', 'Thorn Burst', `Dealt ${BV(8, 15)} damage to ${attM.name} on death`, `${BV(8, 15)} dmg`, 'good');
-      _deathEffectDamage(attM, attPlayer, defPlayer, tile, tilePos, BV(8, 15), '🌿 Thorn Burst', 'att', 'Thorn Burst', defM.name);
+      log(`🌿 Thorn Burst: Thornling's death deals 15 damage to ${attM.name} and tile ${tilePos} becomes Nature!`);
+      fx('def', 'Thorn Burst', `Dealt 15 damage to ${attM.name} on death`, `15 dmg`, 'good');
+      _deathEffectDamage(attM, attPlayer, defPlayer, tile, tilePos, 15, '🌿 Thorn Burst', 'att', 'Thorn Burst', defM.name);
     }
 
     if (attM.id === 'succubus') {                      // Mana Drain
@@ -208,9 +208,9 @@ function _applyBattleOutcome(outcome, attPlayer, attM, defPlayer, defM, tile, ti
 
 
     if (attM.id === 'bone_wraith') {                   // Death Rattle hits the defender
-      log(`💀 Death Rattle: Bone Wraith's death deals ${BV(12, 25)} damage to ${defM.name} (now ${defM.hp - BV(12, 25)}/${defM.maxHp})`);
-      fx('att', 'Death Rattle', `Dealt ${BV(12, 25)} damage to ${defM.name} on death`, `${BV(12, 25)} dmg`, 'good');
-      _deathEffectDamage(defM, defPlayer, attPlayer, tile, tilePos, BV(12, 25), '💀 Death Rattle', 'def', 'Death Rattle', attM.name);
+      log(`💀 Death Rattle: Bone Wraith's death deals 25 damage to ${defM.name} (now ${defM.hp - 25}/${defM.maxHp})`);
+      fx('att', 'Death Rattle', `Dealt 25 damage to ${defM.name} on death`, `25 dmg`, 'good');
+      _deathEffectDamage(defM, defPlayer, attPlayer, tile, tilePos, 25, '💀 Death Rattle', 'def', 'Death Rattle', attM.name);
     }
   } else if (outcome === 'mutual') {
     attPlayer.hand = attPlayer.hand.filter(m => m.iid !== attM.iid);
@@ -236,10 +236,10 @@ function _applyBattleOutcome(outcome, attPlayer, attM, defPlayer, defM, tile, ti
       victim.abilityData = victim.abilityData || {};
       if (victim.abilityData.shadeWalkerCurse > 0) return;
       victim.abilityData.shadeWalkerCurse = 2;
-      victim.abilityData.shadeWalkerCurseAmt = BV(5, 10);
-      log(`🌑 Cursed Touch: Shade Walker curses ${victim.name} — ${BV(5, 10)} HP per turn for 2 turns (follows the monster)`);
-      fx(side, 'Cursed Touch', `Cursed ${victim.name}: ${BV(5, 10)} HP per turn for 2 turns`, 'curse', 'good');
-      fx(victimSide, 'Cursed Touch', `${victim.name} is cursed: −${BV(5, 10)} HP per turn for 2 turns`, 'curse', 'bad');
+      victim.abilityData.shadeWalkerCurseAmt = 10;
+      log(`🌑 Cursed Touch: Shade Walker curses ${victim.name} — 10 HP per turn for 2 turns (follows the monster)`);
+      fx(side, 'Cursed Touch', `Cursed ${victim.name}: 10 HP per turn for 2 turns`, 'curse', 'good');
+      fx(victimSide, 'Cursed Touch', `${victim.name} is cursed: −10 HP per turn for 2 turns`, 'curse', 'bad');
     };
     if (attM.id === 'shade_walker') _curse(defM, 'att', 'def');
     if (defM.id === 'shade_walker') _curse(attM, 'def', 'att');
@@ -292,22 +292,6 @@ function _diceTimer(code, key, handle) {
   if (old) clearTimeout(old);
   if (handle) _diceTimers.set(k, handle); else _diceTimers.delete(k);
 }
-// v1.0.159: BATTLE DICE — roll one side's two dice; when both sides are in, show them for a moment, then fight.
-function _battleRollSide(side, auto) {
-  const R = G.battleRoll; if (!R || R[side]) return;
-  R[side] = { b: rand(1, 6), w: rand(1, 6), auto: !!auto };
-  const who = side === 'att' ? G.players[R.attIdx] : (R.defIdx != null ? G.players[R.defIdx] : null);
-  log(`🎲 ${who ? who.name : 'Wild monster'} rolled ⚫${R[side].b} ⚪${R[side].w}${auto ? ' (auto)' : ''}`);
-  if (R.att && R.def && !R.started) {
-    R.started = true;
-    _diceTimer(G.roomCode, 'auto', null);   // v1.0.162: both rolled — the 12 s auto-roll is no longer needed
-    const seq = R.seq;
-    // v1.0.161: the fight waits for the host board to say every die has landed and been read (battle_dice_settled).
-    // No host board in the room → the old short pause. Board never answers → start anyway after BATTLE_DICE_MS.wait.
-    const board = [...clients.values()].some(c => c.roomCode === G.roomCode && c.isBoard && !c.isSpectator);
-    _diceTimer(G.roomCode, 'wait', scheduleRoomAction(G.roomCode, () => _battleDiceStart(seq), board ? BATTLE_DICE_MS.wait : BATTLE_DICE_MS.show));   // v1.0.162: cancelled when the board settles first
-  }
-}
 // v1.0.239: STAGGERED REVEAL (G.diceOrder 'staggered'). On commit every die is rolled (ab aw db dw + fb fw for Flurry) and
 // the battle is resolved at once, exactly as today, but nothing is shown: publicState() serves the pre-battle view and the
 // timers the battle scheduled (advanceTurn…) are held. Each strike becomes a round of two taps, the side being hit rolls
@@ -315,26 +299,26 @@ function _battleRollSide(side, auto) {
 // BATTLE_DICE_MS.reveal) → the real state goes out and the fight starts; the board and phones show one strike per round
 // (G.lastBattle.strikes, G.battleReveal.shown). After the last round the held timers run. Players can't tell: the server
 // already did the rolling when they tapped. Stormtalon defending strikes first, so its round flips.
-const _revealHeld = new Map(), _revealTimers = new Map();   // roomCode → pre-battle publicState() · held [code, fn, ms]
+const _revealTimers = new Map();   // roomCode → held [code, fn, ms] (v1.0.258: the unused pre-battle view map is gone)
 function _revealClear(code) {
   code = code || (G && G.roomCode);
   if (G && G.battleReveal) G.battleReveal = null;
-  _revealHeld.delete(code); _revealTimers.delete(code); _diceTimer(code, 'step', null); _diceTimer(code, 'wait', null); _diceTimer(code, 'ack', null);
+  _revealTimers.delete(code); _diceTimer(code, 'step', null); _diceTimer(code, 'wait', null); _diceTimer(code, 'ack', null);
 }
 function _revealStart(seq, attIdx, iid) {
   const code = G.roomCode, p = G.players[attIdx], tile = G.board[p.position];
   const defIdx = (tile.ownerId != null && G.players[tile.ownerId]) ? tile.ownerId : null;
   const dice = { ab: rand(1, 6), aw: rand(1, 6), db: rand(1, 6), dw: rand(1, 6), fb: rand(1, 6), fw: rand(1, 6) };
   _revealClear(code);
-  G.battleReveal = { seq, attIdx, defIdx, dice, steps: [], step: 0, shown: 0, rounds: 0, released: false, done: false, waitSettle: false, deadline: Date.now() + BATTLE_DICE_MS.step };
+  G.battleReveal = { seq, attIdx, defIdx, dice, steps: [], step: 0, shown: 0, rounds: 0, released: true, done: false, deadline: Date.now() + BATTLE_DICE_MS.step };
   // v1.0.245: no held pre-battle view any more — the fight screen opens at once and waits for each round's dice
-  const held = [], orig = scheduleRoomAction, origB = broadcast;
-  scheduleRoomAction = (c, fn, ms) => { held.push([c, fn, ms]); return null; };
-  broadcast = function () {};   // v1.0.245: nothing goes out until the strikes and the reveal are attached
-  _strikeRec = []; _battleDice = dice;
+  // v1.0.258: capture mode (02-rooms-log.js) — timers queue into `held`, broadcasts are skipped, until the strikes and
+  // the reveal are attached. The global functions are never swapped.
+  const cap = { held: [] }, held = cap.held;
+  _strikeRec = []; _battleDice = dice; _battleCapture = cap;
   const sock = { lastError: null, send() {}, readyState: 3 };
   try { handlers._attack_resolve(typeof botSock === 'function' ? botSock() : sock, { playerIdx: attIdx, roomCode: code }, { iid }); }
-  finally { scheduleRoomAction = orig; broadcast = origB; _battleDice = null; }
+  finally { _battleCapture = null; _battleDice = null; }
   const rec = _strikeRec || []; _strikeRec = null;
   const R = G.battleReveal;
   if (G.phase === 'resolve:battle' || !G.lastBattle || !R) {   // the fight could not start: nothing to reveal
@@ -344,7 +328,7 @@ function _revealStart(seq, attIdx, iid) {
   G.lastBattle.dice = Object.assign({}, G.lastBattle.dice || {}, { ab: dice.ab, aw: dice.aw, db: dice.db, dw: dice.dw, fb: dice.fb, fw: dice.fw });
   rec.forEach(r => { if (r.by === 'att') R.steps.push({ side: 'def', key: r.flurry ? 'fw' : 'dw' }, { side: 'att', key: r.flurry ? 'fb' : 'ab' });
                      else R.steps.push({ side: 'att', key: 'aw' }, { side: 'def', key: 'db' }); });
-  R.rounds = rec.length; R.released = true;   // v1.0.245: straight into the fight screen
+  R.rounds = rec.length;   // released from the start (v1.0.245)
   R.calcs = rec.map(r => r.calc || null);   // v1.0.241
   _revealTimers.set(code, held);
   if (!R.rounds) { R.done = true; _revealAdvance(); broadcast(); return true; }
@@ -356,28 +340,18 @@ function _revealTap(side, auto) {
   const R = G.battleReveal; if (!R || R.done) return 'No battle dice to roll';
   const st = R.steps[R.step]; if (!st) return 'No battle dice to roll';
   if (st.side !== side) return 'Not your roll yet';
-  if (R.waitSettle && !R.released) return 'Watch the board';
   const who = side === 'att' ? G.players[R.attIdx] : (R.defIdx != null ? G.players[R.defIdx] : null);
   log(`🎲 ${who ? who.name : 'Wild monster'} rolled ${st.key[1] === 'b' ? '⚫' : '⚪'}${R.dice[st.key]}${auto ? ' (auto)' : ''}`);
   R.step++;
   _diceTimer(G.roomCode, 'step', null);
   if (R.step % 2 === 0) {   // a round is complete
-    if (!R.released) { R.waitSettle = true; const seq = R.seq;
-      _diceTimer(G.roomCode, 'wait', scheduleRoomAction(G.roomCode, () => { if (G.battleReveal && G.battleReveal.seq === seq) { _revealRelease(seq); } }, BATTLE_DICE_MS.reveal)); }
-    else {   // v1.0.246: let the phones land the die and show its total before the board strikes
+    {   // v1.0.246: let the phones land the die and show its total before the board strikes (v1.0.258: the fight is always released at start, so the old wait-for-settle branch is gone)
       R.landing = true; const seq = R.seq, step = R.step;
       _diceTimer(G.roomCode, 'wait', scheduleRoomAction(G.roomCode, () => { const Q = G && G.battleReveal;
         if (!Q || Q.seq !== seq || Q.step !== step || !Q.landing) return; Q.landing = false; _revealAdvance(); broadcast(); }, BATTLE_DICE_MS.land));
     }
   } else _revealArm();
   return null;
-}
-function _revealRelease(seq) {
-  const R = G && G.battleReveal; if (!R || R.seq !== seq || R.released) return;
-  R.released = true; R.waitSettle = false;
-  _revealHeld.delete(G.roomCode); _diceTimer(G.roomCode, 'wait', null);
-  _revealAdvance();
-  broadcast();
 }
 function _revealAdvance() {
   const R = G.battleReveal; if (!R) return;
@@ -428,32 +402,11 @@ function _revealArm() {
 function _revealPub(R) {
   const revealed = {}, totals = {}; R.steps.slice(0, R.step).forEach((s, i) => { revealed[s.key] = R.dice[s.key];
     const c = R.calcs && R.calcs[Math.floor(i / 2)]; if (c) totals[s.key] = s.key[1] === 'b' ? c.atk : c.def; });   // v1.0.241: total attack / defense for that die's strike
-  const t = R.step < R.steps.length && !(R.waitSettle && !R.released) && !R.landing ? R.steps[R.step] : null;
+  const t = R.step < R.steps.length && !R.landing ? R.steps[R.step] : null;
   return { seq: R.seq, attIdx: R.attIdx, defIdx: R.defIdx, step: R.step, total: R.steps.length, rounds: R.rounds, shown: R.shown,
            released: R.released, done: R.done, ack: R.ack || null, acked: !!R.acked, revealed, totals, keys: R.steps.map(s => s.key), sides: R.steps.map(s => s.side),
            turn: t ? { side: t.side, die: t.key[1], key: t.key, round: Math.floor(R.step / 2) + 1 } : null,
            msLeft: Math.max(0, R.deadline - Date.now()), autoMs: BATTLE_DICE_MS.step };
-}
-// the pre-fight dice view for the board preview (round 1 only), same shape as a staggered G.battleRoll
-function _revealRoll(R) {
-  const v = _revealPub(R), rv = v.revealed;
-  return { seq: R.seq, attIdx: R.attIdx, defIdx: R.defIdx, att: null, def: null, mode: 'staggered', step: R.step,
-           turn: v.turn ? { side: v.turn.side, die: v.turn.die } : null,
-           parts: { att: { b: rv.ab != null ? rv.ab : null, w: rv.aw != null ? rv.aw : null }, def: { b: rv.db != null ? rv.db : null, w: rv.dw != null ? rv.dw : null } },
-           msLeft: v.msLeft, autoMs: v.autoMs };
-}
-
-// v1.0.161: start the fight for roll `seq` (once: the board's "settled" and the fallback timer both call this)
-function _battleDiceStart(seq) {
-      const Q = G && G.battleRoll; if (!Q || Q.seq !== seq || !Q.att || !Q.def || Q.go || G.phase !== 'resolve:battle') return;
-      Q.go = true;
-      _diceTimer(G.roomCode, 'wait', null); _diceTimer(G.roomCode, 'auto', null); _diceTimer(G.roomCode, 'step', null);   // v1.0.162: nothing left to fire for this roll
-      _battleDice = { ab: Q.att.b, aw: Q.att.w, db: Q.def.b, dw: Q.def.w };
-      G.battleRoll = null;
-      const sock = { lastError: null, send() {}, readyState: 3 };
-      try { handlers._attack_resolve(typeof botSock === 'function' ? botSock() : sock, { playerIdx: Q.attIdx, roomCode: G.roomCode }, { iid: Q.iid }); }
-      finally { _battleDice = null; }
-      if (G.phase === 'resolve:battle') broadcast();   // the fight could not start (summon gone): the attacker picks again
 }
 
 // v1.0.211: a per-monster stack as players actually get it (v3 scales stacks by V3_STACK_SCALE)

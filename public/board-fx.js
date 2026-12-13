@@ -621,7 +621,7 @@
       const cardEl = document.createElement('div'); cardEl.className = 'fx-wc';
       Object.assign(cardEl.style, { left: (bc.x - w / 2) + 'px', top: (bc.y - h / 2) + 'px', width: w + 'px', height: h + 'px', fontSize: Math.round(15 * k) + 'px' });
       cardEl.style.setProperty('--tc', T.c);
-      cardEl.innerHTML = `<div class="fx-wc-face fx-wc-front" style="background-image:url('/img/wildcards/wc-${String(card.id).replace(/_/g,"-")}.png')">
+      cardEl.innerHTML = `<div class="fx-wc-face fx-wc-front" style="background-image:url('/img/wildcards/wc-${String(card.id).replace(/_/g,"-")}.webp')">
           <div class="fx-wc-band"><div class="fx-wc-tier">${T.label}</div><div class="fx-wc-name">${card.name}</div>
           ${card.desc ? `<div class="fx-wc-desc">${card.desc}</div>` : ''}</div></div>
         <div class="fx-wc-face fx-wc-back">🃏</div>`;
@@ -692,7 +692,7 @@
       const cardEl = document.createElement('div'); cardEl.className = 'fx-wc';
       Object.assign(cardEl.style, { left: (bc.x - w / 2) + 'px', top: (bc.y - h / 2 - 20 * k) + 'px', width: w + 'px', height: h + 'px', fontSize: Math.round(14 * k) + 'px' });
       cardEl.style.setProperty('--tc', T.c);
-      cardEl.innerHTML = `<div class="fx-wc-face fx-wc-front" style="background-image:url('/img/wildcards/wc-${String(card.id).replace(/_/g,"-")}.png')">
+      cardEl.innerHTML = `<div class="fx-wc-face fx-wc-front" style="background-image:url('/img/wildcards/wc-${String(card.id).replace(/_/g,"-")}.webp')">
           <div class="fx-wc-band"><div class="fx-wc-tier">${T.label}</div><div class="fx-wc-name">${card.name}</div></div></div>
         <div class="fx-wc-face fx-wc-back">🃏</div>`;
       wrap.appendChild(cardEl);
@@ -750,7 +750,7 @@
   // v0.6.71: the card the player is viewing on their phone comes to the centre, scaled up; the other two step aside (like the Sanction table)
   const WCT_VIEW_SCALE = 1.45, WCT_SIDE_SCALE = 0.8;
   // preload the three tier backs so the first deal never shows empty frames
-  try { TIERS.forEach(t => { const im = new Image(); im.src = `/img/wildcards/wc-mask-${t}.png`; }); } catch (e) {}
+  try { TIERS.forEach(t => { const im = new Image(); im.src = `/img/wildcards/wc-mask-${t}.webp`; }); } catch (e) {}
   function _wctPos(tier) {
     const k = scale(), bc = boardCenter(), i = TIERS.indexOf(tier);
     if (WCT.view && TIERS.includes(WCT.view)) {             // v0.6.71: carousel around the viewed card
@@ -792,7 +792,7 @@
       slot.style.setProperty('--tc', T.c); slot.style.setProperty('--bd', (i * .35) + 's');
       slot.innerHTML = `<div class="wct-breath"><div class="fx-wc" style="transform:rotateY(180deg)">
           <div class="fx-wc-face fx-wc-front"></div>
-          <div class="fx-wc-face fx-wc-back" style="background-image:url('/img/wildcards/wc-mask-${tier}.png')"></div></div></div>`;
+          <div class="fx-wc-face fx-wc-back" style="background-image:url('/img/wildcards/wc-mask-${tier}.webp')"></div></div></div>`;
       stage.appendChild(slot); WCT.slots[tier] = slot;
     });
     _wctLayout();
@@ -832,7 +832,7 @@
       const tier = t.pick.tier, slot = WCT.slots[tier]; if (!slot) return;
       WCT.pickTier = tier; WCT.pickedAt = Date.now();
       const T = TIER[tier];
-      slot.querySelector('.fx-wc-front').style.backgroundImage = `url('/img/wildcards/wc-${String(t.pick.id).replace(/_/g,"-")}.png')`;
+      slot.querySelector('.fx-wc-front').style.backgroundImage = `url('/img/wildcards/wc-${String(t.pick.id).replace(/_/g,"-")}.webp')`;
       slot.querySelector('.fx-wc-front').innerHTML = `<div class="fx-wc-band"><div class="fx-wc-tier">${T.label}</div><div class="fx-wc-name">${t.pick.name}</div>
           ${t.pick.desc ? `<div class="fx-wc-desc">${t.pick.desc}</div>` : ''}</div>`;
       const p = _wctPos(tier), k = p.k, dx = p.bc.x - (p.x + p.w / 2);
@@ -897,7 +897,7 @@
         const p = _wctPos(t.pick.tier); slot.style.transform = `translate(${p.bc.x - (p.x + p.w / 2)}px,0)`;
         slot.classList.remove('wct-grey');
         const fr = slot.querySelector('.fx-wc-front');
-        fr.style.backgroundImage = `url('/img/wildcards/wc-${String(t.pick.id).replace(/_/g,"-")}.png')`;
+        fr.style.backgroundImage = `url('/img/wildcards/wc-${String(t.pick.id).replace(/_/g,"-")}.webp')`;
         fr.innerHTML = `<div class="fx-wc-band"><div class="fx-wc-tier">${T.label}</div><div class="fx-wc-name">${t.pick.name}</div></div>`;
         slot.querySelector('.fx-wc').style.transform = 'rotateY(360deg)';
       }

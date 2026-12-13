@@ -259,14 +259,13 @@ function renderWildCardPick() {
     const card = drawn[tier]; if (!card) continue;
     const ts = TIER_STYLE[card.tier];
     const canAfford = canSpend(card.cost);   // v0.6.27: keep 1✦
-    const maskPng = `/img/wildcards/wc-mask-${card.tier}.png`;
-    const maskGif = `/img/wildcards/wc-mask-${card.tier}.gif`;
+    const maskPng = `/img/wildcards/wc-mask-${card.tier}.webp`;
     cardsHtml += `
     <div class="wc-mask-card${canAfford ? '' : ' wc-disabled'}"
       style="border-color:${ts.color};box-shadow:${canAfford ? `0 0 14px ${ts.glow}` : 'none'}"
       onclick="wcOpen('${card.tier}')">
       <div class="wc-mask-svg" style="background:linear-gradient(160deg,${ts.color}33,${ts.color}11);display:flex;align-items:center;justify-content:center;"><span style="font-size:36px;opacity:0.35">🃏</span></div>
-      <img class="wc-mask-art" src="${maskGif}" onerror="this.src='${maskPng}';this.onerror=function(){this.style.display='none'}" alt="">
+      <img class="wc-mask-art" src="${maskPng}" onerror="this.style.display='none'" alt="">
       <div class="wc-mask-overlay">
         <span class="wc-tier-label" style="color:${ts.color}">${ts.label}</span>
         <span class="wc-cost" style="color:${ts.color}">✦${card.cost}</span>
@@ -292,18 +291,17 @@ function wcStep(dir) {
 
 // v0.5.58: the detail card stays face-down — you see the tier, the cost and the tally, never the card itself, until you buy it.
 function _wcFaces(card, ts, faceUp) {
-  const maskPng = `/img/wildcards/wc-mask-${ts.key}.png`;
-  const maskGif = `/img/wildcards/wc-mask-${ts.key}.gif`;
+  const maskPng = `/img/wildcards/wc-mask-${ts.key}.webp`;
   const front = `<div class="wc-face wc-face-front" style="border-color:${ts.color}">
       <div style="position:absolute;inset:0;background:linear-gradient(160deg,${ts.color}33,${ts.color}11);display:flex;align-items:center;justify-content:center;"><span style="font-size:48px;opacity:0.3">🃏</span></div>
-      <img style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;" src="${maskGif}" onerror="this.src='${maskPng}';this.onerror=function(){this.style.display='none'}" alt="">
+      <img style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;" src="${maskPng}" onerror="this.style.display='none'" alt="">
       <div class="wc-face-overlay"><div class="wc-face-meta"><span class="wc-tier-label" style="color:${ts.color}">${ts.label}</span><span class="wc-cost" style="color:${ts.color}">✦${card.cost}</span></div></div>
     </div>`;
   if (!faceUp) return front;
   const wcSvg = WILD_CARD_ART[card.id] || '';
   return front + `<div class="wc-face wc-face-back" style="border-color:${ts.color}">
       ${wcSvg ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;">${wcSvg}</div>` : ''}
-      <img style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;" src="/img/wildcards/wc-${String(card.id).replace(/_/g,"-")}.png" onerror="this.style.display='none'" alt="">
+      <img style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;" src="/img/wildcards/wc-${String(card.id).replace(/_/g,"-")}.webp" onerror="this.style.display='none'" alt="">
       <div class="wc-face-overlay">
         <div class="wc-face-name" style="color:${ts.color}">${card.name}</div>
         <div class="wc-face-meta"><span class="wc-tier-label" style="color:${ts.color}">${ts.label}</span><span class="wc-cost" style="color:${ts.color}">✦${card.cost}</span></div>

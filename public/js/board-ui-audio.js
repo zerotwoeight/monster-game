@@ -109,7 +109,8 @@ _bgAudio.addEventListener('ended', function() {
 
 // ── Round callout + game-over audio ───────────────────────────────────────
 const _sfxWarnSting = new Audio('/audio/Warning-Sting.mp3'); _sfxWarnSting._base = 0.7; _sfxWarnSting.volume = 0.7 * _sfxLvl();
-const _bgFinal = new Audio('/audio/final-round.mp3'); _bgFinal.loop = true; _bgFinal.volume = _musicTarget();
+const _bgFinal = new Audio(); _bgFinal.preload = 'none'; _bgFinal.src = '/audio/final-round.mp3';   // v0.8.41: not fetched until One Round Left (or a play())
+_bgFinal.loop = true; _bgFinal.volume = _musicTarget();
 let _musicTrack = 'main'; // v0.5.05: which music track should be playing ('main' | 'final' | null)
 _bgFinal.addEventListener('ended', function() {
   if (!_bgMuted && _bgFinal.loop === false) { _bgFinal.currentTime = 0; _bgFinal.play().catch(()=>{}); }
@@ -167,6 +168,7 @@ function _fireRoundCallout(type) {
     document.getElementById('rco-sub').textContent   = 'This is the last round!';
   }
   _playSfx(_sfxWarnSting);
+  if (type !== 'final') { try { _bgFinal.preload = 'auto'; _bgFinal.load(); } catch (e) {} }   // v0.8.41: start fetching the final-round music a round early
   if (type === 'final') _crossfadeToFinal();
   // v0.6.25: animated art callouts (moments.js) — longer holds so the moment lands
   let holdMs = type === 'final' ? 2000 : 1500;
@@ -199,6 +201,7 @@ function _fireGameOverWhenClear() {
 }
 function _showStandings() { window._goWaiting = false; document.querySelectorAll('.winners-overlay').forEach(w => { w.style.visibility = ''; }); }
 function _fireGameOverFanfare() {
+  document.querySelectorAll('img[data-late-src]').forEach(i => { if (!i.getAttribute('src')) i.src = i.dataset.lateSrc; });   // v0.8.41: GameOver art loads only now
   setTimeout(_showStandings, 9000);   // v0.7.3: watchdog — never leave the standings hidden
   _bgAudio.pause(); _bgFinal.pause(); _musicTrack = null;
   const fo = document.getElementById('go-fanfare-overlay');

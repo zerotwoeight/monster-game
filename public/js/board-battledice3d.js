@@ -1,4 +1,4 @@
-// board-battledice3d.js v1.17 (2026-12-09, board v0.8.38: formula bar sounds — reel tick while spinning, lock click on Attack / Defense, punch on Damage (louder on 100+), replacing the dice clack) · v1.16 (2026-12-09, board v0.8.37: fight dice spots pinned from the lab — att −152/220, def 146/230) · v1.15 (2026-12-09, board v0.8.36: fight-screen dice land beside their own card, tunable with DICE3D.fAttX / fAttY / fDefX / fDefY — Battle Lab sliders) · v1.14 (2026-12-08, board v0.8.34: board dice are back in staggered fights (thrown beside the fight cards as each die is rolled, cleared as the next round starts); dice callouts drop the old "% vs rolling a 3" and show the total each die made) · v1.13 (2026-12-08, board v0.8.33: formula bar built once per round and painted every frame (smoother reel); a round's numbers hold until the next round's first die) · v1.12 (2026-12-08, board v0.8.32: formula numbers spin like a slot machine and lock with a bounce; damage jolts the bar) · v1.11 (2026-12-08, board v0.8.31: in the formula bar the damage counts up after the attack has finished, not with it) · v1.10 (2026-12-08, board v0.8.30: the formula bar stays until both fighters tap Got it, with "Waiting for Ann and Ben to tap Got it") · v1.9 (2026-12-08, board v0.8.29: formula bar only over the fight screen; pre-fight dim off) · v1.8 (2026-12-08, board v0.8.28: the commit dim fills the whole board panel like the fight overlay, with a round hole + purple ring over the centre wheel) · v1.7 (2026-12-08, board v0.8.27: the board dims as soon as a staggered attack is committed, like the fight; the centre wheel stays lit) · v1.6 (2026-12-08, board v0.8.26: LIVE FORMULA bar at the top of the board during a staggered fight — 50 × ATTACK ÷ DEFENSE = DAMAGE, amounts count up as the dice land) · v1.5 (2026-12-08, board v0.8.25: staggered REVEAL — round 1's two dice land, then the board says settled; later rounds show as callouts in the fight; Flurry has its own dice) · v1.4 (2026-12-08, board v0.8.24: STAGGERED dice — with G.battleRoll.mode 'staggered' each die is thrown on its own as it is rolled) · v1.3 (2026-11-28, board v0.8.7: v3 shows ATK ×N / DEF ×N) · v1.2 (2026-11-15, board v0.7.2; v1.2 = callouts read Attack / Defense, ATK / DEF like the phone) · v1.1 (2026-11-15, board v0.7.1, server v1.0.161; v1.1 = the board tells the server when every die has landed + holdMs, and only then does the fight start) · v1.0 (board v0.7.0) — 3D BATTLE DICE, in the game. Values PINNED 2026-11-15 from the Battle Lab.
+// board-battledice3d.js v1.18 (2026-12-10, board v0.8.40: G.battleRoll preview throw removed) · v1.17 (2026-12-09, board v0.8.38: formula bar sounds — reel tick while spinning, lock click on Attack / Defense, punch on Damage (louder on 100+), replacing the dice clack) · v1.16 (2026-12-09, board v0.8.37: fight dice spots pinned from the lab — att −152/220, def 146/230) · v1.15 (2026-12-09, board v0.8.36: fight-screen dice land beside their own card, tunable with DICE3D.fAttX / fAttY / fDefX / fDefY — Battle Lab sliders) · v1.14 (2026-12-08, board v0.8.34: board dice are back in staggered fights (thrown beside the fight cards as each die is rolled, cleared as the next round starts); dice callouts drop the old "% vs rolling a 3" and show the total each die made) · v1.13 (2026-12-08, board v0.8.33: formula bar built once per round and painted every frame (smoother reel); a round's numbers hold until the next round's first die) · v1.12 (2026-12-08, board v0.8.32: formula numbers spin like a slot machine and lock with a bounce; damage jolts the bar) · v1.11 (2026-12-08, board v0.8.31: in the formula bar the damage counts up after the attack has finished, not with it) · v1.10 (2026-12-08, board v0.8.30: the formula bar stays until both fighters tap Got it, with "Waiting for Ann and Ben to tap Got it") · v1.9 (2026-12-08, board v0.8.29: formula bar only over the fight screen; pre-fight dim off) · v1.8 (2026-12-08, board v0.8.28: the commit dim fills the whole board panel like the fight overlay, with a round hole + purple ring over the centre wheel) · v1.7 (2026-12-08, board v0.8.27: the board dims as soon as a staggered attack is committed, like the fight; the centre wheel stays lit) · v1.6 (2026-12-08, board v0.8.26: LIVE FORMULA bar at the top of the board during a staggered fight — 50 × ATTACK ÷ DEFENSE = DAMAGE, amounts count up as the dice land) · v1.5 (2026-12-08, board v0.8.25: staggered REVEAL — round 1's two dice land, then the board says settled; later rounds show as callouts in the fight; Flurry has its own dice) · v1.4 (2026-12-08, board v0.8.24: STAGGERED dice — with G.battleRoll.mode 'staggered' each die is thrown on its own as it is rolled) · v1.3 (2026-11-28, board v0.8.7: v3 shows ATK ×N / DEF ×N) · v1.2 (2026-11-15, board v0.7.2; v1.2 = callouts read Attack / Defense, ATK / DEF like the phone) · v1.1 (2026-11-15, board v0.7.1, server v1.0.161; v1.1 = the board tells the server when every die has landed + holdMs, and only then does the fight start) · v1.0 (board v0.7.0) — 3D BATTLE DICE, in the game. Values PINNED 2026-11-15 from the Battle Lab.
 // (v0.1 was the lab-only trial.)
 // Preview: each player's pair is thrown in from their side of the screen, tumbles across the board and settles
 // just outside the arena (attacker left, defender right), like dice on a real table. No labels on the board.
@@ -47,7 +47,7 @@ const DICE3D = {
   .bfx.neu{background:#1d1c2c;border:1px solid #4a4766;} .bfx.neu .bfx-name,.bfx.neu .bfx-val{color:#cfc8ff;}
   .bd3-chip{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:5px;font:800 13px/1 Inter,sans-serif;margin-right:8px;flex:none;}
   </style>`);
-  let layer = null, curSeq = null; const thrown = {}, landAt = {}, acked = {};   // v1.1: landAt[seq] = { att, def } (ms) · acked[seq] = settled sent
+  let layer = null, curSeq = null; const thrown = {};   // v1.1: landAt[seq] = { att, def } (ms) · acked[seq] = settled sent
   function getLayer() { if (!layer || !layer.isConnected) { layer = document.createElement('div'); layer.id = 'bd3-layer'; document.body.appendChild(layer); } return layer; }
 
   function buildDie(sz, white) {
@@ -128,50 +128,9 @@ const DICE3D = {
     [...l.querySelectorAll('.bd3-stage')].forEach(s => { if (fade) s.animate([{ opacity: getComputedStyle(s).opacity }, { opacity: 0 }], { duration: DICE3D.fadeMs, fill: 'forwards' }).onfinish = () => s.remove(); else s.remove(); });
     Object.keys(thrown).forEach(x => delete thrown[x]);
   }
-  // v1.1: when both sides have landed, wait holdMs, then let the server start the fight (it falls back after 8 s on its own)
-  function settle(R) {
-    const L = landAt[R.seq]; if (!L || L.att == null || L.def == null || acked[R.seq]) return;
-    acked[R.seq] = 1;
-    const wait = Math.max(0, Math.max(L.att, L.def) - Date.now()) + DICE3D.holdMs, seq = R.seq;
-    setTimeout(() => { try { if (G && G.battleRoll && G.battleRoll.seq === seq && typeof send === 'function') send('battle_dice_settled', { seq }); } catch (e) {} }, wait);
-  }
-  function sync() {
-    const R0 = G && G.battleRoll;
-    if (!DICE3D.on) {   // flat dice: they tumble ~0.65 s under the cards
-      clearDice(false);
-      if (R0 && G.phase === 'resolve:battle') { const L = landAt[R0.seq] || (landAt[R0.seq] = {}); ['att', 'def'].forEach(sd => { if (R0[sd] && L[sd] == null) L[sd] = Date.now() + 650; }); settle(R0); }
-      return;
-    }
-    // the flat dice under the cards go; "Rolling…" stays for whoever has not rolled
-    document.querySelectorAll('.bd-prev .bd-pair').forEach(e => e.remove());
-    const R = G && G.battleRoll;
-    if (!R || G.phase !== 'resolve:battle') { if (curSeq != null) { clearDice(true); curSeq = null; } return; }
-    if (curSeq !== R.seq) { clearDice(false); curSeq = R.seq; }
-    if (R.mode === 'staggered' && R.parts) {   // v1.4: one die at a time, in the order rolled
-      const L = landAt[R.seq] || (landAt[R.seq] = {}), dl = L.die || (L.die = {});
-      ['att', 'def'].forEach(side => ['b', 'w'].forEach(d => {
-        const v = R.parts[side][d], key = R.seq + '|' + side + '|' + d; if (v == null || thrown[key]) return;
-        thrown[key] = 1; sound('roll');
-        throwDie(side, d === 'w', v, 0, colOf(side));
-        dl[side + d] = Date.now() + (reducedFx() ? 380 : DICE3D.throwMs);
-        if (dl[side + 'b'] != null && dl[side + 'w'] != null) L[side] = Math.max(dl[side + 'b'], dl[side + 'w']);
-      }));
-      if (!R.turn) {   // v1.5: the round is complete — once every die shown has landed, tell the server (it starts the fight)
-        const v = Object.values(dl); if (v.length) { const t = Math.max(...v); L.att = L.att != null ? L.att : t; L.def = L.def != null ? L.def : t; }
-      }
-      settle(R);
-      return;
-    }
-    ['att', 'def'].forEach(side => {
-      const r = R[side], key = R.seq + '|' + side; if (!r || thrown[key]) return;
-      thrown[key] = 1; const col = colOf(side);
-      (landAt[R.seq] || (landAt[R.seq] = {}))[side] = Date.now() + DICE3D.stagger + (reducedFx() ? 380 : DICE3D.throwMs);   // v1.1
-      sound('roll');
-      throwDie(side, false, r.b, 0, col);
-      throwDie(side, true, r.w, DICE3D.stagger, col);
-    });
-    settle(R);
-  }
+  // v1.18 (board v0.8.40): the round-1 preview throw driven by G.battleRoll (and its battle_dice_settled reply) is gone —
+  // staggered fights throw their dice on the fight screen. sync() stays for callers (render hook, Dice3D.sync).
+  function sync() {}
   // v1.6: LIVE FORMULA at the top of the board while a staggered fight is revealed — "50 × ATTACK ÷ DEFENSE = DAMAGE",
   // each amount counts up from 0 as its die is rolled (battleReveal.totals), damage once both are in. Stays 6 s after the last round.
   const FB = { el: null, anim: {}, doneAt: 0, seq: null };

@@ -93,18 +93,11 @@ function getEffectiveStats(monster, tilePos, ownerIdx) {
     }
   }
 
-  if (isV3()) {   // v1.0.178: flat bonuses on the 1–10 scale (±5 auras → ±1, stacks / Rare auras → ×0.25)
-    const a = atkBonus * V3_STACK_SCALE + auraAtk * V3_AURA_SCALE, d = defBonus * V3_STACK_SCALE + auraDef * V3_AURA_SCALE;
-    return {
-      atk: Math.max(monster.atk > 0 ? 0.5 : 0, +(monster.atk + a).toFixed(2)),
-      def: Math.max(0.5, +(monster.def + d).toFixed(2)),
-      gen: Math.max(0, monster.gen + genBonus),
-    };
-  }
-  atkBonus += auraAtk; defBonus += auraDef;
+  // v1.0.178: flat bonuses on the 1–10 scale (±5 auras → ±1, stacks / Rare auras → ×0.25) · v1.0.259: v1 branch removed
+  const a = atkBonus * V3_STACK_SCALE + auraAtk * V3_AURA_SCALE, d = defBonus * V3_STACK_SCALE + auraDef * V3_AURA_SCALE;
   return {
-    atk: Math.max(1, monster.atk + atkBonus),
-    def: Math.max(0, monster.def + defBonus),
+    atk: Math.max(monster.atk > 0 ? 0.5 : 0, +(monster.atk + a).toFixed(2)),
+    def: Math.max(0.5, +(monster.def + d).toFixed(2)),
     gen: Math.max(0, monster.gen + genBonus),
   };
 }
@@ -160,7 +153,7 @@ function processTurnStartEffects(playerIdx) {
   for (const [mi, where] of _cursed) {
     if (!mi || !mi.abilityData) continue;
     if (mi.abilityData.shadeWalkerCurse > 0) {
-      const loss = mi.abilityData.shadeWalkerCurseAmt || BV(5, 10);
+      const loss = mi.abilityData.shadeWalkerCurseAmt || 10;
       mi.hp = Math.max(1, mi.hp - loss); // can't kill via Shade Walker DoT
       mi.abilityData.shadeWalkerCurse--;
       log(`🌑 Shade Walker curse: ${mi.name} (${where}) takes ${loss} HP (${mi.abilityData.shadeWalkerCurse} turns left)`);
@@ -182,18 +175,18 @@ function processTurnStartEffects(playerIdx) {
 
       if (mi.id === 'vine_stalker' && !mi.abilityData.vineAuraActive && turns >= 5) {
         mi.abilityData.vineAuraActive = true;
-        log(`🌿 Vine Stalker awakens! +${BV(3, 0.75)} ATK aura active for ${p.name}'s friendly stationed summons`);
+        log(`🌿 Vine Stalker awakens! +0.75 ATK aura active for ${p.name}'s friendly stationed summons`);
       }
       if (mi.id === 'moss_golem' && !mi.abilityData.mossAuraActive && turns >= 5) {
         mi.abilityData.mossAuraActive = true;
-        log(`🪨 Moss Golem awakens! +${BV(5, 1)} DEF aura active for ${p.name}'s friendly stationed summons`);
+        log(`🪨 Moss Golem awakens! +1 DEF aura active for ${p.name}'s friendly stationed summons`);
       }
       // Ancient Oak — Overgrowth: every 3 turns stationed without being attacked, +3 ATK/+3 DEF permanently
       // stationedTurns resets on attack (handled in resolveBattle when ancient_oak is defender)
       if (mi.id === 'ancient_oak' && turns > 0 && turns % 3 === 0) {
         mi.abilityData.oakOvergrowthAtk = (mi.abilityData.oakOvergrowthAtk || 0) + 3;
         mi.abilityData.oakOvergrowthDef = (mi.abilityData.oakOvergrowthDef || 0) + 3;
-        log(`🌳 Overgrowth: Ancient Oak grows! +${BV(3, 0.75)} ATK +${BV(3, 0.75)} DEF permanently (turns: ${turns}, total: +${BV(mi.abilityData.oakOvergrowthAtk, mi.abilityData.oakOvergrowthAtk * 0.25)}/+${BV(mi.abilityData.oakOvergrowthDef, mi.abilityData.oakOvergrowthDef * 0.25)})`);
+        log(`🌳 Overgrowth: Ancient Oak grows! +0.75 ATK +0.75 DEF permanently (turns: ${turns}, total: +${(mi.abilityData.oakOvergrowthAtk * 0.25)}/+${(mi.abilityData.oakOvergrowthDef * 0.25)})`);
       }
     }
 
@@ -209,7 +202,7 @@ function processTurnStartEffects(playerIdx) {
     for (const np of phNeighbors) {
       const nt = G.board[np];
       if (nt && nt.ownerId !== playerIdx && nt.summonInstance) {
-        const loss = Math.max(0, Math.min(nt.summonInstance.hp - 1, BV(3, 8))); // can't kill via Pestilence (v1.0.178: v3 8)
+        const loss = Math.max(0, Math.min(nt.summonInstance.hp - 1, 8)); // can't kill via Pestilence (v1.0.178: v3 8)
         if (loss > 0) {
           nt.summonInstance.hp -= loss;
           log(`🦠 Pestilence: ${nt.summonInstance.name} loses ${loss} HP from adjacent Plague Herald (now ${nt.summonInstance.hp}/${nt.summonInstance.maxHp})`);
@@ -321,7 +314,7 @@ function collectPassiveIncome(playerIdx) {
     if (mi && mi.id === 'ardent_saint') {
       for (const t2 of G.board) {
         if (t2.ownerId === playerIdx && t2.summonInstance && t2 !== tile) {
-          t2.summonInstance.hp = Math.min(t2.summonInstance.maxHp, t2.summonInstance.hp + BV(5, 10));
+          t2.summonInstance.hp = Math.min(t2.summonInstance.maxHp, t2.summonInstance.hp + 10);
         }
       }
     }
@@ -339,7 +332,7 @@ function collectPassiveIncome(playerIdx) {
   // Field Medic passive — +2 HP/round to all stationed summons per copy (stacks)
   const fieldMedicCount = G.board.filter(t => t.ownerId === playerIdx && t.summonInstance && t.summonInstance.id === 'field_medic').length;
   if (fieldMedicCount > 0) {
-    const healPerSummon = fieldMedicCount * BV(2, 5);
+    const healPerSummon = fieldMedicCount * 5;
     for (const tile of G.board) {
       if (tile.ownerId !== playerIdx || !tile.summonInstance) continue;
       if (tile.summonInstance.id === 'field_medic') continue; // field medics don't heal themselves
@@ -382,12 +375,12 @@ function collectPassiveIncome(playerIdx) {
       healedThisTurn.add(tPos);
       const bt = G.board[tPos];
       if (bt && bt.summonInstance) {
-        bt.summonInstance.hp = Math.min(bt.summonInstance.maxHp, bt.summonInstance.hp + BV(1, 3));
+        bt.summonInstance.hp = Math.min(bt.summonInstance.maxHp, bt.summonInstance.hp + 3);
       }
     }
   }
   if (healedThisTurn.size > 0) {
-    log(`🔥 ${p.name}'s Tile Synergy heals ${healedThisTurn.size} summon${healedThisTurn.size > 1 ? 's' : ''} +${BV(1, 3)} HP`);
+    log(`🔥 ${p.name}'s Tile Synergy heals ${healedThisTurn.size} summon${healedThisTurn.size > 1 ? 's' : ''} +3 HP`);
   }
 
   // Mono-Element Mastery — heal all stationed summons +1 HP if player qualifies
@@ -396,11 +389,11 @@ function collectPassiveIncome(playerIdx) {
   if (monoBonus) {
     for (const t of G.board) {
       if (t.ownerId !== playerIdx || !t.summonInstance) continue;
-      t.summonInstance.hp = Math.min(t.summonInstance.maxHp, t.summonInstance.hp + BV(1, 3));
+      t.summonInstance.hp = Math.min(t.summonInstance.maxHp, t.summonInstance.hp + 3);
       monoHealCount++;
     }
     if (monoHealCount > 0) {
-      log(`⭐ ${p.name}'s Mono-Element Mastery (${monoBonus.element}) heals ${monoHealCount} summon${monoHealCount > 1 ? 's' : ''} +${BV(1, 3)} HP`);
+      log(`⭐ ${p.name}'s Mono-Element Mastery (${monoBonus.element}) heals ${monoHealCount} summon${monoHealCount > 1 ? 's' : ''} +3 HP`);
     }
   }
 
@@ -514,17 +507,17 @@ function collectPassiveIncome(playerIdx) {
     // HP bonuses
     tileSynergyCount,
     monoHealCount,
-    medicHeal: fieldMedicCount > 0 ? fieldMedicCount * BV(2, 5) : 0,
-    auraHeal: ardentSaintCount > 0 ? ardentSaintCount * BV(5, 10) : 0,
+    medicHeal: fieldMedicCount > 0 ? fieldMedicCount * 5 : 0,
+    auraHeal: ardentSaintCount > 0 ? ardentSaintCount * 10 : 0,
     weaponSmithCount,
     forgeCount,
     activePassives: (() => {
       const ap = [];
-      if (ardentSaintCount > 0) ap.push({ id:'ardent_saint', label:`Ardent Saint ×${ardentSaintCount}`, desc:`Aura of Renewal: +${ardentSaintCount * BV(5, 10)} HP/turn to all friendly summons` });
-      if (fieldMedicCount > 0) ap.push({ id:'field_medic', label:`Field Medic ×${fieldMedicCount}`, desc:`+${fieldMedicCount * BV(2, 5)} HP/turn to all friendly summons` });
+      if (ardentSaintCount > 0) ap.push({ id:'ardent_saint', label:`Ardent Saint ×${ardentSaintCount}`, desc:`Aura of Renewal: +${ardentSaintCount * 10} HP/turn to all friendly summons` });
+      if (fieldMedicCount > 0) ap.push({ id:'field_medic', label:`Field Medic ×${fieldMedicCount}`, desc:`+${fieldMedicCount * 5} HP/turn to all friendly summons` });
       if (manaRefineryCount > 0) ap.push({ id:'mana_refinery', label:`Mana Refinery ×${manaRefineryCount}`, desc:`+${manaRefineryBonus}✦ bonus income (1✦ per stationed summon)` });
-      if (weaponSmithCount > 0) ap.push({ id:'weapon_smith', label:`Weapon Smith ×${weaponSmithCount}`, desc:`+${weaponSmithCount * BV(5, 1)} ATK to your attacking summon (copies in hand)` });
-      if (forgeCount > 0) ap.push({ id:'forge', label:`Forge ×${forgeCount}`, desc:`+${forgeCount * BV(5, 1)} DEF to all stationed summons` });
+      if (weaponSmithCount > 0) ap.push({ id:'weapon_smith', label:`Weapon Smith ×${weaponSmithCount}`, desc:`+${weaponSmithCount * 1} ATK to your attacking summon (copies in hand)` });
+      if (forgeCount > 0) ap.push({ id:'forge', label:`Forge ×${forgeCount}`, desc:`+${forgeCount * 1} DEF to all stationed summons` });
       return ap;
     })(),
     // Wild card state
@@ -553,7 +546,7 @@ function drawChestReward() {
     // Potion — sub-roll
     const r2 = Math.random();
     let tier, healVal;
-    if (r2 < 0.6)       { tier = 'Minor'; healVal = BV(15, 30); }
+    if (r2 < 0.6)       { tier = 'Minor'; healVal = 30; }
     else if (r2 < 0.9)  { tier = 'Major'; healVal = 'half'; }
     else                 { tier = 'Full';  healVal = 'full'; }
     return { kind:'potion', tier, healVal, icon:'\uE008', rarity:'Common' };  // v1.0.222: Potion icon via icons.js (was 🧪)

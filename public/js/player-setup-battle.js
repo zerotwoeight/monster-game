@@ -468,7 +468,7 @@ function renderNotification(notif) {
 
   const ts = TIER_STYLE[notif.tier] || TIER_STYLE.low;
   const wcSvg = WILD_CARD_ART[notif.cardId] || '';
-  const wcPng = `/img/wildcards/wc-${String(notif.cardId).replace(/_/g,"-")}.png`;
+  const wcPng = `/img/wildcards/wc-${String(notif.cardId).replace(/_/g,"-")}.webp`;
 
   document.getElementById('main-content').innerHTML = `
     <div style="display:flex;flex-direction:column;align-items:center;padding:22px 20px 28px;gap:16px;text-align:center">
@@ -913,7 +913,7 @@ function renderBattle() {
 
   // v0.6.20: after Attack the battle screen redraws for a moment before the fight opens; show a quiet
   // "Attacking…" instead of flashing the Retreat button (falls back after 4 s if the server says no)
-  const _atk = !!(G && G.battleRoll) || ((typeof _attackPending !== 'undefined') && _attackPending && Date.now() - _attackPending < 4000);   // the fight is committed once the dice open
+  const _atk = ((typeof _attackPending !== 'undefined') && _attackPending && Date.now() - _attackPending < 4000);   // the fight is committed once the dice open
   if (_atk) setTimeout(() => { if (G && G.phase === 'resolve:battle') render(); }, 4050);
   _pickerBar(myHand.length ? '' : 'No summons in hand', _atk
     ? `<button class="action-btn secondary hf-btn" disabled style="opacity:.6">Attacking…</button>`

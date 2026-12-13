@@ -79,13 +79,12 @@ function botStateKey() {
   const wp = G.wildCardPending;
   return [G.phase, G.currentPlayer, G.turnCount, G.setupTurnIdx, G.sanction && G.sanction.seq,
     wp ? (wp.cardId + ':' + (wp.step || '') + ':' + ((wp.picks || []).length)) : '',
-    G.pendingAttackerSummon ? G.pendingAttackerSummon.iid : '', G.battleRoll ? 'r' + G.battleRoll.seq : ''].join('|');   // v1.0.159
+    G.pendingAttackerSummon ? G.pendingAttackerSummon.iid : ''].join('|');   // v1.0.159 (v1.0.260: battleRoll gone)
 }
 function botWhoActs() {
   if (!G || G.phase === 'lobby' || G.phase === 'game_over' || G.pausedFor) return null;
   if (G.phase === 'setup' && G.autoSetupRunning) return null;
   if (!BOT_ACT_PHASES.has(G.phase)) return null;
-  if (G.battleRoll) return null;   // v1.0.159: battle dice are rolling — bots roll through _battleRollAuto, not through a decision
   if (G.phase === 'resolve:heal_tile' && typeof _healJustDone === 'function' && _healJustDone()) return null;   // v1.0.160: healed, turn is moving on
   // nobody watching (board closed, phones gone) → bots wait instead of playing on alone
   if (![...clients.values()].some(c => c.roomCode === G.roomCode)) return null;
@@ -261,36 +260,22 @@ function botBattleOdds(p, attM, tile) {
   try { if (omenIs(tile, 'shackled_will')) dMul *= 0.5; } catch {}
   if (fort >= 2) dMul *= 1 + 0.1 * (fort - 1);
   const dBase = Math.max(1, dAtk - aE.def), dType = typeMultiplier(defM, attM);
-  const hymn = (() => { try { return omenIs(tile, 'echoing_hymn') ? BV(8, 15) : 0; } catch { return 0; } })();
-  if (isV3()) {   // v1.0.178: Battle v3 — enumerate all four dice (6^4)
-    const gD = Math.max(1, dE.def * tEff * fortDef * omenDef), gA = Math.max(1, aE.def);
-    const dAtk3 = (home ? dE.atk * HOME_ATK_BONUS : dE.atk) * (owner && owner.wcEffects && owner.wcEffects.rattle ? 0.5 : 1);
-    const attHp3 = Math.max(1, attM.hp - hymn), storm = defM.id === 'stormtalon';
-    let W3 = 0, L3 = 0, S3 = 0;
-    for (let ab = 1; ab <= 6; ab++) for (let dw = 1; dw <= 6; dw++) for (let db = 1; db <= 6; db++) for (let aw = 1; aw <= 6; aw++) {
-      const aD = aE.atk > 0 ? Math.max(1, Math.round(50 * v3TypeAtk(aE.atk, aType) * ab / (gD * dw) * aMul)) : 0;
-      const dD = dAtk3 > 0 ? Math.max(1, Math.round(50 * v3TypeAtk(dAtk3, dType) * db / (gA * aw) * dMul)) : 0;
-      if (storm && dD >= attHp3) { L3++; continue; }
-      const left = storm ? attHp3 - dD : attHp3;
-      if (aD >= defM.hp) { W3++; continue; }
-      if (!storm && dD >= left) { L3++; continue; }
-      S3++;
-    }
-    return { win: W3 / 1296, loss: L3 / 1296, stale: S3 / 1296 };
+  const hymn = (() => { try { return omenIs(tile, 'echoing_hymn') ? 15 : 0; } catch { return 0; } })();
+  // v1.0.178: Battle v3 — enumerate all four dice (6^4) · v1.0.259: the v1 flat-roll estimate is gone
+  const gD = Math.max(1, dE.def * tEff * fortDef * omenDef), gA = Math.max(1, aE.def);
+  const dAtk3 = (home ? dE.atk * HOME_ATK_BONUS : dE.atk) * (owner && owner.wcEffects && owner.wcEffects.rattle ? 0.5 : 1);
+  const attHp3 = Math.max(1, attM.hp - hymn), storm = defM.id === 'stormtalon';
+  let W3 = 0, L3 = 0, S3 = 0;
+  for (let ab = 1; ab <= 6; ab++) for (let dw = 1; dw <= 6; dw++) for (let db = 1; db <= 6; db++) for (let aw = 1; aw <= 6; aw++) {
+    const aD = aE.atk > 0 ? Math.max(1, Math.round(50 * v3TypeAtk(aE.atk, aType) * ab / (gD * dw) * aMul)) : 0;
+    const dD = dAtk3 > 0 ? Math.max(1, Math.round(50 * v3TypeAtk(dAtk3, dType) * db / (gA * aw) * dMul)) : 0;
+    if (storm && dD >= attHp3) { L3++; continue; }
+    const left = storm ? attHp3 - dD : attHp3;
+    if (aD >= defM.hp) { W3++; continue; }
+    if (!storm && dD >= left) { L3++; continue; }
+    S3++;
   }
-  const attHp = Math.max(1, attM.hp - hymn);
-  const stormFirst = defM.id === 'stormtalon';
-  let win = 0, loss = 0, stale = 0;
-  for (let ra = 0; ra <= 3; ra++) for (let rd = 0; rd <= 3; rd++) {
-    const aD = Math.max(1, Math.round((Math.round(aBase * aType) + ra) * aMul));
-    const dD = Math.max(1, Math.round((Math.round(dBase * dType) + rd) * dMul));
-    if (stormFirst && dD >= attHp) { loss++; continue; }
-    const attLeft = stormFirst ? attHp - dD : attHp;
-    if (aD >= defM.hp) { win++; continue; }
-    if (!stormFirst && dD >= attLeft) { loss++; continue; }
-    stale++;
-  }
-  return { win: win / 16, loss: loss / 16, stale: stale / 16 };
+  return { win: W3 / 1296, loss: L3 / 1296, stale: S3 / 1296 };
 }
 // Expected value of attacking this tile with attM, in rough ✦ terms. Retreating costs about −8.
 function botFightValue(p, attM, tile) {
@@ -478,7 +463,7 @@ function botClaim(p) {
   if (!cands.length) return botDo(p, 'skip_claim');
   const els = _setElements(p);
   const b = _best(cands, m => {
-    let s = _homeMatch(m, t.element) * 8 + (w.likes[m.arch] || 0) - claimFee(m) * 0.4 + (isV3() ? m.hp / 30 + m.def * 0.6 : m.hp / 12 + m.def / 3);   // v1.0.178
+    let s = _homeMatch(m, t.element) * 8 + (w.likes[m.arch] || 0) - claimFee(m) * 0.4 + (m.hp / 30 + m.def * 0.6);   // v1.0.178
     if (m.arch === 'assailant') s -= 4;          // glass cannons are poor tile holders
     if (m.isSpecial) s += 10;
     if (w.mono && m.type && !els.includes(m.type)) s -= 3;
@@ -769,6 +754,7 @@ publicState = function () {   // eslint-disable-line no-global-assign
 // Every broadcast: if a bot has to act now, schedule it
 const _broadcastOrig = broadcast;
 broadcast = function (extra) {   // eslint-disable-line no-global-assign
+  if (_battleCapture) return;   // v1.0.258: same as the plain broadcast — bots aren't scheduled mid-capture
   _broadcastOrig(extra);
   try { botMaybeSchedule(); } catch (err) { reportCrash('bot schedule', err, G && G.roomCode); }
 };

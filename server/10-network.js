@@ -448,7 +448,7 @@ function loadState() {
 
 // Redefine broadcast to work with raw sockets — only sends to clients in the current room
 function broadcast(extra = {}) {
-  if (!G) return;
+  if (!G || _battleCapture) return;   // v1.0.258: nothing goes out while a fight is captured
   // v1.0.140 (L1): G must be the live room for its code. An old copy (a room that was reset or cleaned up
   // since) would send stale state to that room's screens, so refuse and log it instead.
   if (rooms.get(G.roomCode) !== G) { glog(G.roomCode, '⚠ broadcast from a stale room object skipped'); return; }
