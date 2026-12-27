@@ -79,7 +79,7 @@ function botStateKey() {
   const wp = G.wildCardPending;
   return [G.phase, G.currentPlayer, G.turnCount, G.setupTurnIdx, G.sanction && G.sanction.seq,
     wp ? (wp.cardId + ':' + (wp.step || '') + ':' + ((wp.picks || []).length)) : '',
-    G.pendingAttackerSummon ? G.pendingAttackerSummon.iid : ''].join('|');   // v1.0.159 (v1.0.260: battleRoll gone)
+    G.pendingAttackerSummon ? G.pendingAttackerSummon.iid : '', G.phase === 'shop' ? shopTurn().used : ''].join('|');   // v1.0.159 (v1.0.260: battleRoll gone)
 }
 function botWhoActs() {
   if (!G || G.phase === 'lobby' || G.phase === 'game_over' || G.pausedFor) return null;
@@ -193,6 +193,8 @@ function botFallback(p) {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const _bp = p => BOT_BY_ID[p.botId] || BOT_BY_ID.rook;
 const _w = p => _bp(p).w;
+// v1.0.276: how freely a bot spends: 0 at 35✦ or less, 1 at 80✦ (where income halves)
+const _rich = p => Math.max(0, Math.min(1, (p.mana - 35) / 45));
 const _hard = p => _bp(p).diff === 'hard';
 const _easy = p => _bp(p).diff === 'easy';
 // Easy bots wander off the best move now and then — that's their charm
@@ -215,11 +217,8 @@ function _leaderIdx(excludeIdx) {
   }
   return best;
 }
-function _myRank(p) {   // 0 = first
-  const score = pl => _tilesOf(pl.idx).length * 1000 + pl.mana;
-  return G.players.filter(pl => !pl.eliminated && score(pl) > score(p)).length;
-}
-function _spare(p, cost) { return p.mana - cost >= Math.max(3, _w(p).reserve * (curRound() <= 2 ? 0.5 : 1)); }
+// v1.0.279: with Double Stakes on, keep enough to survive a lost battle
+function _spare(p, cost) { return p.mana - cost >= Math.max(stakesNow().mult > 1 ? MANA_PENALTY * stakesNow().mult + 1 : 3, _w(p).reserve * (curRound() <= 2 ? 0.5 : 1)); }
 function _homeMatch(m, el) {   // 2 home, 1 neutral, 0 weak ground
   const ty = [m.type, m.type2].filter(Boolean);
   if (!el || !ty.length) return 1;
@@ -239,6 +238,9 @@ function _runValue(p, pos, el) {
   return v;
 }
 
+// v1.0.273: the final round is every bot's last turn — only tiles (then Mana) count for the standings now
+const LAST_TILE = 40;   // what one more tile is worth on the last turn, in the same rough ✦ terms
+function _rankOf(q) { return (q.sanctioned ? 0 : 1e6) + _tilesOf(q.idx).length * 1000 + q.mana; }
 // ─── Battle estimate ──────────────────────────────────────────────────────────
 // Same formula as doStrike(), without side effects. Enumerates both damage rolls (0–3) → win / loss / stalemate odds.
 function botBattleOdds(p, attM, tile) {
@@ -251,15 +253,12 @@ function botBattleOdds(p, attM, tile) {
   let fort = 0; try { fort = tileFortune(tile) || 0; } catch {}
   const fortDef = fort ? 1 + 0.1 * fort : 1;
   let omenDef = 1; try { if (omenIs(tile, 'saints_ward')) omenDef = 1.2; if (omenIs(tile, 'withering_brand')) omenDef = 0.8; } catch {}
-  const defStat = Math.round(dE.def * tEff * fortDef * omenDef);
   let aMul = 1; if (attM.charm) aMul *= 1.25; if (p.wcEffects && p.wcEffects.ambush) aMul *= 1.4;
-  const aBase = Math.max(1, aE.atk - defStat), aType = typeMultiplier(attM, defM);
-  let dAtk = home ? Math.round(dE.atk * HOME_ATK_BONUS) : dE.atk;
-  if (owner && owner.wcEffects && owner.wcEffects.rattle) dAtk = Math.round(dAtk / 2);
+  const aType = typeMultiplier(attM, defM);
   let dMul = 1; if (p.wcEffects && p.wcEffects.fortify) dMul *= 0.6; if (defM.charm) dMul *= 1.25;
   try { if (omenIs(tile, 'shackled_will')) dMul *= 0.5; } catch {}
   if (fort >= 2) dMul *= 1 + 0.1 * (fort - 1);
-  const dBase = Math.max(1, dAtk - aE.def), dType = typeMultiplier(defM, attM);
+  const dType = typeMultiplier(defM, attM);
   const hymn = (() => { try { return omenIs(tile, 'echoing_hymn') ? 15 : 0; } catch { return 0; } })();
   // v1.0.178: Battle v3 — enumerate all four dice (6^4) · v1.0.259: the v1 flat-roll estimate is gone
   const gD = Math.max(1, dE.def * tEff * fortDef * omenDef), gA = Math.max(1, aE.def);
@@ -287,9 +286,17 @@ function botFightValue(p, attM, tile) {
   if ((w.focus === 'leader' || _hard(p)) && tile.ownerId === _leaderIdx(p.idx)) tileWorth += 6;
   if (w.focus === 'wounded' && defM && defM.hp < defM.maxHp * 0.6) tileWorth += 8;
   if (_hard(p) && attM.isSpecial) tileWorth -= 4;   // don't throw an Ascendant at a coin flip
+  const bounty = tile.ownerId != null && tile.ownerId === crownHolder() ? crownBountyNow() : 0;   // v1.0.278: Crown Bounty
+  const mult = stakesNow().mult, lossMana = MANA_PENALTY * mult;   // v1.0.279: Double Stakes
   let pWin = o.win;
   if (_easy(p)) pWin = Math.min(1, Math.max(0, pWin + (Math.random() - 0.5) * 0.4));
-  const ev = pWin * (tileWorth + 4) + o.loss * (-(attM.cost || 8) - 8) + o.stale * (-4);
+  if (isFinalRound()) {   // v1.0.273: a summon has no future after this turn — any real chance at a tile is worth it, more so off someone ahead of me
+    const own = tile.ownerId != null ? G.players[tile.ownerId] : null;
+    const gain = LAST_TILE + bounty + (own && !own.eliminated && _rankOf(own) > _rankOf(p) ? 14 : 0);
+    return { ev: pWin * gain - o.loss * (p.mana <= lossMana ? 40 : 5 * mult) - o.stale * (p.mana <= 4 * mult ? 40 : 2 * mult), odds: o };   // Mana to 0 = Sanctioned = last places
+  }
+  let ev = pWin * (tileWorth + 4 * mult + bounty) + o.loss * (-(attM.cost || 8) - lossMana) + o.stale * (-4 * mult);
+  if (mult > 1) ev -= (p.mana <= lossMana ? o.loss * 25 : 0) + (p.mana <= 4 * mult ? o.stale * 25 : 0);   // Sanctioned this late = no way back
   return { ev: ev + (w.aggr - 0.5) * 16, odds: o };
 }
 function botBestAttacker(p, tile) {
@@ -315,8 +322,8 @@ function botDecide(p) {
     case 'resolve:temple': return botTemple(p);
     case 'resolve:chest': return botChest(p);
     case 'resolve:heal_tile': {
-      const missing = [..._stationedOf(p.idx).map(t => t.summonInstance), ...p.hand].reduce((s, m) => s + Math.min(10, m.maxHp - m.hp), 0);
-      if (p.mana >= 10 && _spare(p, 10) && missing >= 25 - w.heal * 12) return botDo(p, 'heal_tile_apply');
+      const missing = [..._stationedOf(p.idx).map(t => t.summonInstance), ...p.hand].reduce((s, m) => s + Math.min(25, m.maxHp - m.hp), 0);   // v1.0.273: the Spring heals 25 each (was still counted as 10)
+      if (!isFinalRound() && p.mana >= 10 && _spare(p, 10) && missing >= 45 - w.heal * 20) return botDo(p, 'heal_tile_apply');
       return botDo(p, 'heal_tile_skip');
     }
     case 'resolve:wildcard_cards': return botWildPick(p);
@@ -380,8 +387,13 @@ function botSetup(p) {
   return botDo(p, 'setup_claim', { tilePos: b.t.pos, iid: b.m.iid });
 }
 
-function botShop(p) {
+function botShop(p) {   // v1.0.276: called again for the second action
   const w = _w(p), offers = G.shopOffers || [];
+  if (isFinalRound()) {   // v1.0.273: last turn — a buy only helps if I have nothing to claim or fight with this turn
+    if (p.hand.some(m => m.hp > 0)) return botDo(p, 'skip_shop');
+    const last = _best(offers.filter(o => o.atk > 1 && p.mana - shopPrice(p, o) >= MANA_PENALTY * stakesNow().mult + 3), o => o.atk - shopPrice(p, o) * 0.1);
+    return last ? botDo(p, 'buy', { iid: last.item.iid }) : botDo(p, 'skip_shop');
+  }
   const els = _setElements(p);
   // Purist sells an off-element card when the hand is full
   if (w.purist && p.hand.length >= 5) {
@@ -399,7 +411,7 @@ function botShop(p) {
     s += (w.likes[o.rarity || o.arch] || 0);
     if (p.hand.length <= 1) s += 6;   // an empty hand can't claim or fight
     if (p.hand.length >= 4) s -= 3;
-    s -= shopPrice(p, o) * 0.15;
+    s -= shopPrice(p, o) * 0.15 * (1 - _rich(p)); if (o.rarity === 'rare' || o.type2) s += 8 * _rich(p);
     return s + Math.random() * 2;
   };
   if (_blunder(p)) {
@@ -407,7 +419,7 @@ function botShop(p) {
     if (ok.length && Math.random() < 0.5) return botDo(p, 'buy', { iid: _rnd(ok).iid });
   }
   const b = _best(offers, scoreOffer);
-  const bar = 6 - w.shop * 7;   // eager shoppers buy almost anything
+  const bar = 6 - w.shop * 7 - 6 * _rich(p);   // eager shoppers buy almost anything
   if (b && b.score > bar) return botDo(p, 'buy', { iid: b.item.iid });
   return botDo(p, 'skip_shop');
 }
@@ -415,15 +427,22 @@ function botShop(p) {
 function botLandingScore(p, pos) {
   const w = _w(p), t = G.board[pos];
   const stationed = _stationedOf(p.idx).map(x => x.summonInstance);
-  const missing = [...stationed, ...p.hand].reduce((s, m) => s + (m.maxHp - m.hp), 0);
+  const missing = [...stationed, ...p.hand].reduce((s, m) => s + Math.min(25, m.maxHp - m.hp), 0);   // v1.0.273: 25 each is all the Spring gives
+  if (isFinalRound()) {   // v1.0.273
+    if (t.kind === 'start') return 7;
+    if (t.kind === 'chest') return 4;
+    if (t.kind !== 'element') return 0;
+    if (t.ownerId === p.idx) return 1;
+    if (t.ownerId == null && !t.summonInstance) return p.hand.some(m => m.hp > 0 && canUseSpecial(p.idx, m) && p.mana - claimFee(m) >= 1) ? LAST_TILE : 0;
+  }
   switch (t.kind) {
-    case 'start': return 14 + w.well * 14 + (p.mana < 20 ? 10 : 0);
+    case 'start': return (14 + w.well * 14) * (1 - 0.6 * _rich(p)) + (p.mana < 20 ? 10 : 0);
     case 'chest': return 6 + w.chest * 12;
     case 'heal':  return p.mana >= 10 ? Math.min(20, missing / 4) * (0.6 + w.heal) : 0;
     case 'temple': {
       if (p.mana < TEMPLE_COST + 3) return 0;
       const canTrade = p.hand.some(templeCanOffer);   // v1.0.155
-      return canTrade ? 4 + w.temple * 16 + (_hard(p) ? 4 : 0) : 0;
+      return canTrade ? 4 + w.temple * 16 + (_hard(p) ? 4 : 0) + 12 * _rich(p) : 0;
     }
   }
   if ((t.ownerId === null || t.ownerId === undefined) && !t.summonInstance) {   // v1.0.152: a wild monster is scored like an enemy tile below
@@ -438,11 +457,14 @@ function botLandingScore(p, pos) {
   if (t.ownerId === p.idx) {
     const m = t.summonInstance;
     if (m && m.hp < m.maxHp * 0.7 && p.mana >= 5) return 5 + w.heal * 8;
+    if (m && _rich(p) > 0.3 && m.type && t.element !== m.type) return 10;
     return 3;
   }
   try { if (omenIs(t, 'veil_of_stillness')) return 2; } catch {}
   const b = botBestAttacker(p, t);
-  const retreat = -Math.min(8, p.mana) - (p.mana <= 8 ? 20 : 0);   // retreating to 0 = Sanctioned
+  const st = stakesNow();
+  if (st.noRetreat && b) return b.ev;   // v1.0.279: landing here means fighting
+  const retreat = -Math.min(st.retreat, p.mana) - (p.mana <= st.retreat ? 20 : 0);   // retreating to 0 = Sanctioned
   return Math.max(b ? b.ev : -99, retreat);
 }
 function botLanding(p) {
@@ -471,14 +493,15 @@ function botClaim(p) {
     return s + Math.random();
   });
   if (_easy(p) && Math.random() < 0.15) return botDo(p, 'claim', { iid: _rnd(cands).iid });
-  // keep Mana if every option is a poor fit and money is tight
-  if (b.score < -6 && !_spare(p, claimFee(b.item))) return botDo(p, 'skip_claim');
+  // keep Mana if every option is a poor fit and money is tight (never on the last turn: a tile decides the game)
+  if (!isFinalRound() && b.score < -6 && !_spare(p, claimFee(b.item))) return botDo(p, 'skip_claim');
   return botDo(p, 'claim', { iid: b.item.iid });
 }
 
 function botOwn(p) {
   const w = _w(p), t = G.board[p.position], m = t.summonInstance;
-  if (m && m.hp < m.maxHp * (0.45 + w.heal * 0.35) && p.mana >= 5 && _spare(p, 5)) return botDo(p, 'heal_stationed');
+  if (isFinalRound()) return botDo(p, 'skip_own');   // v1.0.273: Mana breaks ties, keep it
+  if (m && m.hp < m.maxHp * Math.max(0.45 + w.heal * 0.35, 0.9 * _rich(p)) && p.mana >= 5 && _spare(p, 5)) return botDo(p, 'heal_stationed');
   // Mana trouble: cash in a spare tile rather than be Sanctioned
   if (m && p.mana <= 4 && _tilesOf(p.idx).length >= 3) return botDo(p, 'sacrifice_tile');
   // A better holder in hand (home ground where the current one isn't)
@@ -507,9 +530,10 @@ function botContest(p) {
   const w = _w(p);
   // the bar to beat: a contest gives up this turn's shop + roll, which is worth about this much
   let bar = _hard(p) ? 6 : _easy(p) ? -2 : 3;
-  if (!_easy(p) && p.mana <= 8) bar += 10;                              // a loss (−8✦) would Sanction me
+  if (!_easy(p) && p.mana <= MANA_PENALTY * stakesNow().mult) bar += 10;   // a loss would Sanction me
   if (!_hard(p) && tile.ownerId != null && p.grudges && p.grudges[tile.ownerId] > 0) bar -= 5;   // pride: they beat me
   if (w.gamble) bar -= 4;                                                // Sid can't resist
+  if (isFinalRound()) bar = 20;   // v1.0.273: about a 50% win; below that the roll's three tiles are the better bet
   if (_blunder(p)) return botDo(p, Math.random() < 0.5 ? 'stalemate_fight' : 'stalemate_continue');
   if (b.ev > bar) { p._botContestTurn = G.turnCount; return botDo(p, 'stalemate_fight'); }
   return botDo(p, 'stalemate_continue');
@@ -525,8 +549,9 @@ function botBattle(p) {
   if (p._botContestTurn === G.turnCount) { const bc = botBestAttacker(p, t);
     if (bc) return BOT_SPEEDS[G.botSpeed || 'normal'] !== 0 ? (botDo(p, 'preview_attacker', { iid: bc.m.iid }) || true) : botDo(p, 'attack', { iid: bc.m.iid }); }
   const b = botBestAttacker(p, t);
-  const retreatV = -Math.min(8, p.mana) - (p.mana <= 8 ? 20 : 0);
-  if (!b || b.ev < retreatV) {
+  const st = stakesNow();
+  const retreatV = -Math.min(st.retreat, p.mana) - (p.mana <= st.retreat ? 20 : 0);
+  if (!b || (!st.noRetreat && b.ev < retreatV)) {   // v1.0.279: no retreat in the final round
     return botDo(p, 'retreat');
   }
   // show the chosen attacker on the board first, then strike on the next step
@@ -536,6 +561,7 @@ function botBattle(p) {
 
 function botTemple(p) {   // v1.0.155: Temple v2 — offer the cheapest eligible summon whose Ascendant fits
   const w = _w(p);
+  if (isFinalRound()) return botDo(p, 'temple_leave');   // v1.0.273: an Ascendant bought on the last turn never plays
   if (p.mana < TEMPLE_COST || !_spare(p, TEMPLE_COST)) return botDo(p, 'temple_leave');
   const trades = [];
   for (const g of p.hand.filter(templeCanOffer)) {
@@ -546,7 +572,7 @@ function botTemple(p) {   // v1.0.155: Temple v2 — offer the cheapest eligible
     trades.push({ g, s });
   }
   const b = _best(trades, x => x.s);
-  if (b && (Math.random() < w.temple || _hard(p))) return botDo(p, 'temple_offer', { iid: b.item.g.iid });
+  if (b && (Math.random() < w.temple + _rich(p) || _hard(p))) return botDo(p, 'temple_offer', { iid: b.item.g.iid });
   return botDo(p, 'temple_leave');
 }
 
@@ -566,6 +592,7 @@ function botChest(p) {
     if (s) return botDo(p, 'chest_assign_charm', { tilePos: s.item.pos });
     return botDo(p, 'chest_discard');
   }
+  if (c.kind === 'warp' && isFinalRound()) return botDo(p, p.hand.some(m => m.hp > 0) ? 'chest_warp' : 'chest_discard');   // v1.0.273: one more shot at a tile
   if (c.kind === 'warp') return botDo(p, Math.random() < 0.35 + w.chest * 0.5 ? 'chest_warp' : 'chest_discard');
   return botDo(p, 'chest_skip');   // free summon already in hand
 }
@@ -606,10 +633,14 @@ function botWildPick(p) {
   if (w.aggr > 0.7) val.ambush += 4;
   if (w.aggr < 0.3) val.fortify += 4;
   if (w.gamble) { val.coup += 4; val.shatter += 4; val.windfall += 3; }
+  // v1.0.270: final round — only cards that act right away; "next turn / next battle" cards would be wasted mana
+  const NOW_CARDS = { sever: 1, shatter: 1, coup: 1, plague: 1, bane_ground: 1 };
+  const lastRound = isFinalRound();
   const cards = ['low', 'mid', 'high'].map(tier => d[tier] && { tier, c: d[tier] }).filter(Boolean)
-    .filter(x => p.mana >= x.c.cost && p.mana - x.c.cost >= Math.max(3, w.reserve * 0.6));
-  const b = _best(cards, x => (val[x.c.id] ?? 0) - x.c.cost / 10 + Math.random() * 2);
-  const bar = (1 - w.wc) * 6;
+    .filter(x => p.mana >= x.c.cost && p.mana - x.c.cost >= Math.max(3, w.reserve * 0.6))
+    .filter(x => !lastRound || NOW_CARDS[x.c.id]);
+  const b = _best(cards, x => (val[x.c.id] ?? 0) - x.c.cost / 10 * (1 - 0.75 * _rich(p)) + Math.random() * 2);
+  const bar = (1 - w.wc) * 6 * (1 - _rich(p));
   if (b && b.score > bar) {
     if (botDo(p, 'wildcard_select', { tier: b.item.tier, cardId: b.item.c.id })) return true;
   }

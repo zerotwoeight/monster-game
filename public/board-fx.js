@@ -1,5 +1,5 @@
 /* ─────────────────────────────────────────────────────────────────────────────
- * Summoner's Gambit — board-fx.js  (v0.7.9: chest card 2.4 s and returns a promise (holds the next turn summary). v0.7.8: delayed curse moment dims the board like a battle. v0.7.7: one Wild Card from buy to impact — the table card itself flies to the target / caster chip, no second card. Was v0.6.50, Tier 1–3 board interaction effects)
+ * Summoner's Gambit — board-fx.js  (v0.7.13: the dust under a placed card plays as it hits its slot. v0.7.12: it turns with the card. v0.7.11: ink effects (INKFX, common.js) replace the round sparks on landing, summon placed, Mana, heal and chest when they are on. v0.7.10: Wild Card flight to its target is one smooth arc — no dip/stop at the centre (wc-motion-lab.html). v0.7.9: chest card 2.4 s and returns a promise (holds the next turn summary). v0.7.8: delayed curse moment dims the board like a battle. v0.7.7: one Wild Card from buy to impact — the table card itself flies to the target / caster chip, no second card. Was v0.6.50, Tier 1–3 board interaction effects)
  *  v0.6.50: curseLand — a delayed Wild Card (Jinx / Delay / Stumble) goes off: the card rises out of the
  *           target's chip, flips face-up in the centre with a stamp + "courtesy of …", then cracks apart
  *  v0.6.61: Golden Tithe / Hollow Hunger used up at once → card stays through the tally, then cracks away (GEN ×2 / NO GEN)
@@ -144,6 +144,12 @@
     return r.width / 1440 || 1;
   }
 
+  // v0.7.11: one hand-drawn effect; false when it is off (then the old sparks play). size in board px.
+  function ink(key, file, x, y, size, color, rot) {
+    if (level === 'reduced' || typeof inkOn !== 'function' || !inkOn(key)) return false;
+    inkAt(layer(), file, x, y, size * scale(), color, rot); return true;
+  }
+
   // ── Shared primitives ─────────────────────────────────────────────────────
   function ring(x, y, size, color, { dur = 700, delay = 0, grow = 4, width = 4 } = {}) {
     const d = mk('fx-ring', { width: size + 'px', height: size + 'px', left: (x - size / 2) + 'px', top: (y - size / 2) + 'px',
@@ -285,9 +291,11 @@
     // so local +Y always points at the board centre.
     const IN = 78;                                   // local px inward
     const wc = document.querySelector('.wheel-center');
-    let lx = c.x, ly = c.y;                          // landing point in screen coords
+    let lx = c.x, ly = c.y, ux = 0, uy = 1;          // landing point in screen coords; u = the card's own "down", toward the centre
     if (wc) { const w = center(wc); const dx = w.x - c.x, dy = w.y - c.y, L = Math.hypot(dx, dy) || 1;
-      lx = c.x + dx / L * IN * k; ly = c.y + dy / L * IN * k; }
+      ux = dx / L; uy = dy / L; lx = c.x + ux * IN * k; ly = c.y + uy * IN * k; }
+    const rest = badge && badge.isConnected ? center(badge) : c;   // where the card ends up (read before it starts to move)
+    const inked = !reduced && typeof inkOn === 'function' && inkOn('place');
     // v0.6.02: .tile-badge is centred with CSS translateX(-50%) — every keyframe must keep it,
     // otherwise the card animates off-centre and snaps when the animation ends.
     if (badge && badge.animate) {
@@ -306,13 +314,20 @@
     }
     if (!reduced) setTimeout(() => {               // landing thump on the board
       ring(lx, ly, 46 * k, elem, { dur: 550, grow: 2.6, width: 3 });
-      sparks(lx, ly, 'rgba(230,215,180,.85)', 10, 50 * k, { dur: 500, size: 5 });
+      if (!inked) sparks(lx, ly, 'rgba(230,215,180,.85)', 10, 50 * k, { dur: 500, size: 5 });
     }, 340);
+    // v0.7.13: the ink dust kicks up as the card hits its slot (~550 ms; the drawing starts one blank frame in), not on the first bounce.
+    // It turns with the card and puffs from its bottom edge (the drawing's ground line is 16% of its size below its middle).
+    if (inked) setTimeout(() => {
+      const size = 190, down = (badge ? badge.offsetHeight / 2 : 40) * k - size * k * .16 * INKFX.scale;
+      ink('place', 'FX_Dust', rest.x + ux * down, rest.y + uy * down, size, null, Math.atan2(uy, ux) * 180 / Math.PI - 90);
+    }, 470);
     const impact = reduced ? 300 : 920; // main shockwave when the card seats in its slot
     setTimeout(() => {
       glow(tileInner, owner, 1100);
       ring(c.x, c.y, 60 * k, elem, { dur: reduced ? 600 : 900, grow: reduced ? 2.5 : 5.5, width: 5 });
-      if (!reduced) {
+      if (ink('place', 'FX_Summon', c.x, c.y, 230)) { /* the ink crown stands in for the sparks */ }
+      else if (!reduced) {
         ring(c.x, c.y, 60 * k, owner, { dur: 1000, delay: 120, grow: 4, width: 3 });
         sparks(c.x, c.y, elem, 16, 110 * k, { dur: 800, size: 7 });
         sparks(c.x, c.y, owner, 10, 80 * k, { dur: 700, size: 5, delay: 80 });
@@ -341,7 +356,7 @@
     if (final) {
       glow(tileInner, color, 1000);
       ring(c.x, c.y, 50 * k, color, { dur: 750, grow: 3.4, width: 4 });
-      if (!reduced) sparks(c.x, c.y + 20 * k, 'rgba(230,215,180,.85)', 10, 55 * k, { dur: 600, size: 6 }); // dust
+      if (!ink('land', 'FX_Dust', c.x, c.y + 4 * k, 210) && !reduced) sparks(c.x, c.y + 20 * k, 'rgba(230,215,180,.85)', 10, 55 * k, { dur: 600, size: 6 }); // dust
     } else if (!reduced) {
       ring(c.x, c.y + 18 * k, 26 * k, 'rgba(230,215,180,.55)', { dur: 380, grow: 2.2, width: 2 });     // dust puff
     }
@@ -485,10 +500,12 @@
     };
     st.raf = requestAnimationFrame(step);
   }
+  const MANA_INK = '#d9861a';   // the player rows are cream paper: white can't be seen there
   function manaFloat(el, delta) {
     if (!el || !el.isConnected || !delta) return;
     const c = center(el), k = scale();
     const up = delta > 0, col = up ? '#3a9a52' : '#c0392b';
+    if (up) ink('mana', 'FX_Glint', c.x + 26 * k, c.y - 12 * k, delta >= 20 ? 96 : 72, MANA_INK);   // beside the number, not over it
     const d = mk('fx-float', { left: (c.x - 34 * k) + 'px', top: c.y + 'px', color: col, fontSize: Math.round((Math.abs(delta) >= 20 ? 20 : 16) * k) + 'px', opacity: 0 });
     d.textContent = (up ? '+' : '−') + Math.abs(delta) + '✦';
     done(d.animate([
@@ -520,7 +537,7 @@
     if (!tileInner || !tileInner.isConnected) return Promise.resolve();
     const c = center(tileInner), k = scale(), bc = boardCenter(), reduced = level === 'reduced';
     ring(c.x, c.y, 50 * k, '#ffd77a', { dur: 700, grow: 3.5, width: 4 });
-    if (!reduced) sparks(c.x, c.y, '#ffd77a', 22, 130 * k, { dur: 900, size: 7 });
+    if (!ink('chest', 'FX_Chest', c.x, c.y - 50 * k, 270) && !reduced) sparks(c.x, c.y, '#ffd77a', 22, 130 * k, { dur: 900, size: 7 });
     const w = 150 * k, h = 200 * k;
     const tx = bc.x + (c.x - bc.x) * .35, ty = bc.y + (c.y - bc.y) * .35;   // a third of the way in
     const card = mk('fx-card', { left: (c.x - w / 2) + 'px', top: (c.y - h / 2) + 'px', width: w + 'px', height: h + 'px', fontSize: Math.round(16 * k) + 'px' });
@@ -540,7 +557,7 @@
       { transform: `translate(${dx}px,${dy - 10 * k}px) rotateY(0deg) scale(1)`, offset: .88 },
       { transform: `translate(${dx}px,${dy - 30 * k}px) rotateY(0deg) scale(.9)` }
     ], { duration: CHEST_MS, easing: 'cubic-bezier(.25,.7,.3,1)', fill: 'forwards' });
-    setTimeout(() => { const r = { x: c.x + dx, y: c.y + dy }; ring(r.x, r.y, 120 * k, color, { dur: 800, grow: 2, width: 3 }); }, CHEST_MS / 3);
+    setTimeout(() => { const r = { x: c.x + dx, y: c.y + dy }; ring(r.x, r.y, 120 * k, color, { dur: 800, grow: 2, width: 3 }); ink('chest', 'FX_Glint', r.x + 62 * k, r.y - 86 * k, 170); }, CHEST_MS / 3);
     // v0.7.9: resolves when the card has faded, so the board can hold the next turn summary until then
     return new Promise(res => { const r = () => res(); fade.addEventListener('finish', r); fade.addEventListener('cancel', r); setTimeout(r, CHEST_MS + 500); });
   }
@@ -566,7 +583,7 @@
     if (!tileInner || !tileInner.isConnected) return;
     const c = center(tileInner), k = scale(), reduced = level === 'reduced';
     glow(tileInner, '#5dc97d', 900);
-    if (!reduced) for (let i = 0; i < 8; i++) {
+    if (!ink('heal', 'FX_Heal', c.x, c.y - 14 * k, 170) && !reduced) for (let i = 0; i < 8; i++) {
       const s = (5 + Math.random() * 5) * k, x = c.x + (Math.random() * 2 - 1) * 26 * k;
       const d = mk('fx-spark', { width: s + 'px', height: s + 'px', left: x + 'px', top: (c.y + 20 * k) + 'px', background: '#7dffa0', boxShadow: '0 0 10px #5dc97d', opacity: 0 });
       done(d.animate([{ transform: 'translateY(0)', opacity: 0 }, { opacity: 1, offset: .2 }, { transform: `translateY(${-70 * k}px)`, opacity: 0 }],
@@ -585,6 +602,7 @@
     const c = center(tileInner), k = scale(), reduced = level === 'reduced';
     glow(tileInner, '#ffd77a', 1400);
     ring(c.x, c.y, 50 * k, '#ffd77a', { dur: 900, grow: 4, width: 5 });
+    ink('mana', 'FX_Glint', c.x, c.y - 20 * k, 250);
     const n = reduced ? 10 : 34;
     for (let i = 0; i < n; i++) {
       const s = (5 + Math.random() * 6) * k, vx = (Math.random() * 2 - 1) * 90 * k, top = (120 + Math.random() * 80) * k;
@@ -606,6 +624,22 @@
   // 🃏 Wild Card: the card flies from the caster's panel to the board centre, flips, holds, then
   // flies to its target(s). Gilded cards land with a shockwave + shake.
   // targets: array of elements (tile-inner or chip). Resolves when the card reaches its target.
+  // v0.7.10 (board v0.8.45): one continuous flight — a gentle pull-back flowing straight into the flight, eased into the target.
+  // First half = in-back (2x³ − x²), second half = out-quart; speeds match at the seam, so there is no hitch. (wc-motion-lab.html)
+  function _wcFlightU(t) {
+    if (t < .5) { const x = t * 2; return (2 * x * x * x - x * x) / 2; }
+    const x = t * 2 - 1; return .5 + (1 - Math.pow(1 - x, 4)) / 2;
+  }
+  // Arc from (x0,y0) to (ex,ey) through a lifted control point, sampled into keyframes between offsets t0..t1.
+  function _wcFlightFrames(tfn, x0, y0, s0, rz0, ex, ey, lift, t0, t1, N = 40) {
+    const cx = (x0 + ex) / 2, cy = (y0 + ey) / 2 - lift, out = [];
+    for (let i = 0; i <= N; i++) {
+      const p = i / N, u = _wcFlightU(p), v = 1 - u;
+      out.push({ transform: tfn(v * v * x0 + 2 * v * u * cx + u * u * ex, v * v * y0 + 2 * v * u * cy + u * u * ey, 720,
+        s0 + (.1 - s0) * Math.max(-.2, u), rz0 + (14 - rz0) * u), offset: t0 + (t1 - t0) * p });
+    }
+    return out;
+  }
   let _wcFlying = 0;   // v0.7.7: a Wild Card is on its way (a curse going off waits for it)
   function wildCard(card, fromEl, targets = [], opts = {}) {
     _wcFlying++;
@@ -634,23 +668,20 @@
       const t = (x, y, ry, sc, rz = 0) => `translate(${x}px,${y}px) rotateY(${ry}deg) rotateZ(${rz}deg) scale(${sc})`;
       done(wrap.animate(ft ? [{ opacity: 1 }, { opacity: 1, offset: .9 }, { opacity: 0 }]
         : [{ opacity: 0 }, { opacity: 1, offset: .05 }, { opacity: 1, offset: .9 }, { opacity: 0 }], { duration: D, fill: 'both' }), wrap);
+      // v0.7.10: continuous flight, no overall easing on top of the steps (that and the dip + ease-in start made the hitch)
+      const lift = 40 * k + Math.hypot(ex - x0, ey - y0) * .12;
       cardEl.animate(ft ? [
-        { transform: t(x0, y0, 720, s0), offset: 0 },                       // v0.7.7: exactly where the table card was
-        { transform: t(x0, y0 + 10 * k, 720, s0 * 1.05, -2), offset: .2, easing: 'cubic-bezier(.4,0,.2,1)' },   // anticipation dip
-        { transform: t(x0 + (ex - x0) * .55, y0 + (ey - y0) * .55 - 30 * k, 720, s0 * .55, 8), offset: .62, easing: 'cubic-bezier(.5,0,.9,.6)' },
-        { transform: t(ex, ey, 720, .1, 14), offset: .82 },
+        ..._wcFlightFrames(t, x0, y0, s0, 0, ex, ey, lift, 0, .86),
         { transform: t(ex, ey, 720, .05, 14), offset: 1 }
       ] : [
-        { transform: t(fx, fy, 180, .15, -20), offset: 0 },
-        { transform: t(fx * .3, fy * .3 - 40 * k, 180 + 360, .8, 6), offset: .16 },
-        { transform: t(0, 0, 360 + 180, 1.08, 0), offset: .24 },
-        { transform: t(0, 0, 720, 1.12, 0), offset: .32 },          // flipped face-up
-        { transform: t(0, 0, 720, 1, 0), offset: .38 },
-        { transform: t(0, -8 * k, 720, 1, 0), offset: .7 },          // hold so the room can read it
-        { transform: t(ex * .7, ey * .7, 720, .45, 8), offset: .86 },
-        { transform: t(ex, ey, 720, .12, 14), offset: .9 },
+        { transform: t(fx, fy, 180, .15, -20), offset: 0, easing: 'cubic-bezier(.3,.6,.35,1)' },
+        { transform: t(fx * .3, fy * .3 - 40 * k, 180 + 360, .8, 6), offset: .16, easing: 'ease-out' },
+        { transform: t(0, 0, 360 + 180, 1.08, 0), offset: .24, easing: 'ease-in-out' },
+        { transform: t(0, 0, 720, 1.12, 0), offset: .32, easing: 'ease-out' },          // flipped face-up
+        { transform: t(0, 0, 720, 1, 0), offset: .38, easing: 'ease-in-out' },          // hold so the room can read it, drifting up
+        ..._wcFlightFrames(t, 0, -8 * k, 1, 0, ex, ey, lift, .66, .9),
         { transform: t(ex, ey, 720, .05, 14), offset: 1 }
-      ], { duration: D, easing: 'cubic-bezier(.3,.6,.35,1)', fill: 'forwards' });
+      ], { duration: D, easing: 'linear', fill: 'forwards' });
       // reveal burst (not from the table: it was revealed there already)
       if (!ft) setTimeout(() => {
         ring(bc.x, bc.y, 160 * k, T.c, { dur: 900, grow: 2.4, width: 4 });
@@ -667,7 +698,7 @@
         targets.forEach(el => { if (el && el.isConnected) glow(el, T.c, 900); });
         try { opts.onImpact && opts.onImpact(); } catch (e) {}
         if (!ft) resolve();
-      }, D * (ft ? .82 : .89));
+      }, D * (ft ? .86 : .9));   // v0.7.10: impact matches the new arrival
       if (ft) setTimeout(resolve, D + 40);
       else { _wcFlying++; setTimeout(() => { _wcFlying = Math.max(0, _wcFlying - 1); }, D + 40); }   // v0.7.7: whatever comes next (a curse going off, the next summary) waits until this card is fully gone
     });

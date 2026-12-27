@@ -8,7 +8,26 @@
 // left up to read. Keep in step with BATTLE_STAGE in public/js/board-battle.js.
 const BATTLE_FIGHT_MS = { one: 2300, two: 3400, read: 1900 };
 
-function _healJustDone() { return !!(G && G.healDoneAt && Date.now() - G.healDoneAt < 2000); }   // v1.0.160
+// v1.0.280: End Game / New Game empties every seat, so tell those phones. Before, a phone kept its old seat number and
+// showed whoever sits there now (a bot) as "you". It leaves the room here and returns to the join screen (room_reset).
+function _releaseSeats(code) {
+  for (const [socket, c] of clients) {
+    if (c.roomCode !== code || c.isBoard) continue;
+    const seated = c.playerIdx !== null && c.playerIdx !== undefined;
+    c.playerIdx = null; c.sessionKey = null;
+    if (seated && !c.isSpectator) { c.roomCode = null; wsSend(socket, { type: 'room_reset' }); }
+  }
+}
+function _healJustDone() { return !!(G && G.healDoneAt && Date.now() - G.healDoneAt < 4000); }   // v1.0.274: 4 s (the payoff hold is 2.6 s)   // v1.0.160
+
+// v1.0.276: two Shop actions per turn. Phones say which action (0, 1) a tap was meant for, so a double tap can't spend the next one too.
+function _shopStale(data) { return !!data && data.n != null && data.n !== shopTurn().used; }
+function _shopUsed(p, last) {
+  const t = shopTurn(); t.used++; t.last = last; if (last.kind === 'buy') t.bought = true;
+  if (t.used >= SHOP_ACTIONS) return _shopDone(p);
+  broadcast();
+}
+function _shopDone(p) { shopClosed(p, shopTurn().bought); G.phase = 'roll'; broadcast(); }
 
 const handlers = {
 
@@ -154,15 +173,6 @@ const handlers = {
     } else {
       log(`🔄 ${foundPlayer.name} reconnected`);
     }
-    broadcast();
-  },
-
-  set_round_limit(ws, conn, data) {
-    if (!G || G.phase !== 'lobby') return sendError(ws, 'Not in lobby');
-    const limit = Number(data.limit);
-    if (![10, 20, 30].includes(limit)) return sendError(ws, 'Invalid round limit');
-    G.roundLimit = limit;
-    log(`⏱ Round limit set to ${limit} rounds per player`);
     broadcast();
   },
 
@@ -333,8 +343,8 @@ const handlers = {
       case 'labfight':  {   // v1.0.238: Battle Lab — player data.a attacks player data.d's tile with fresh summons data.att / data.def (ids)
         const a = G.players[data.a], d = G.players[data.d]; if (!a || !d) break;
         let tile = G.board.find(t => t.ownerId === d.idx && t.summonInstance);
-        if (!tile) { tile = G.board.find(t => t.ownerId == null && !t.summonInstance && t.pos !== 0) || G.board[1]; tile.ownerId = d.idx; tile.neverOwned = false; }
-        const dm = makeSummon(data.def || 'dawnguard'); tile.summonInstance = dm; tile.summonId = dm.iid;
+        if (!tile) { tile = G.board.find(t => t.ownerId == null && !t.summonInstance && t.pos !== 0) || G.board[1]; tile.ownerId = d.idx; }
+        const dm = makeSummon(data.def || 'dawnguard'); if (data.shield) dm.shield = data.shield; tile.summonInstance = dm; tile.summonId = dm.iid;
         const am = makeSummon(data.att || 'solar_knight'); a.hand = [am].concat((a.hand || []).filter(h => h.id !== am.id)).slice(0, 4);
         G.battleRoll = null; _revealClear(); G.pendingAttackerSummon = null; G.lastBattle = null; G.stalemateData = null; G.turnSummary = null; G.pendingLanding = null;
         G.pendingWildCard = false; G.wcTable = null; G.wildCardDrawn = null; G.wildCardPending = null; G.roundCallout = null;
@@ -349,25 +359,6 @@ const handlers = {
     wsSend(ws, { type: 'debug', res });
     broadcast();
   } } : {}),
-
-  // v1.0.112: host-only lobby toggle
-  // v1.0.159: host-only lobby toggle — battle dice on / off
-  // v1.0.258: set_battle_dice removed — battle dice are always on (the flat +0–3 roll is retired)
-
-  // v1.0.260: set_dice_order removed — staggered is the only dice order
-
-  // v1.0.178: host-only lobby toggle — battle rules v1 / v3. Re-applies base stats to every hand (dealt at join).
-  set_battle_rules(ws, conn, data) {
-    if (!G || G.phase !== 'lobby') return sendError(ws, 'Not in lobby');
-    if (!conn.isBoard || conn.isSpectator) return sendError(ws, 'Only the host can change battle rules');
-    G.battleRules = 'v3';   // v1.0.211: v1 retired — always v3
-    for (const p of G.players) for (const m of (p.hand || [])) ruleStats(m, G.battleRules);
-    log(`⚙ Battle rules: ${G.battleRules}`);
-    broadcast();
-  },
-
-  // v1.0.161 · v1.0.260: no-op — staggered fights never wait for the board's settle (older boards may still send it)
-  battle_dice_settled() {},
 
   // v1.0.247: a fighter tapped Got it on the battle result (staggered fights wait for both)
   battle_ack(ws, conn, data) {
@@ -420,8 +411,10 @@ const handlers = {
       G.roundLimit = Number(data.roundLimit);
     }
     G.battleRules = 'v3';   // v1.0.211: v3 locked in (old saved rooms included)
+    G.pool = buildShopPool(G.roundLimit);   // v1.0.262: shop pool, sized by the round limit
+    G.poolStart = { ...G.pool };            // v1.0.263: starting counts for the phone's pool view
     for (const p of G.players) for (const m of (p.hand || [])) ruleStats(m, G.battleRules);
-    log(`🎮 Game started! ${G.roundLimit} rounds per player · battle rules ${G.battleRules}`);
+    log(`🎮 Game started! ${G.roundLimit} rounds per player · battle rules ${G.battleRules} · shop pool ${poolTotal()}`);
     startSetupPhase();
   },
 
@@ -475,11 +468,12 @@ const handlers = {
   // v1.0.135: a page reports a slow render, a page stall, or its renders-per-minute — goes to the live log only
   client_perf(ws, conn, data) {
     conn._perfN = (conn._perfN || 0) + 1;
-    if (conn._perfN > 400) return;
+    if (conn._perfN > 1200) return;
     const who = conn.isBoard ? 'BOARD' : conn.isSpectator ? 'spectator' : (G && G.players[conn.playerIdx] ? G.players[conn.playerIdx].name + "'s phone" : 'phone');
     const kind = String(data.kind || '').slice(0, 30), ms = Number(data.ms) || 0;
-    const warn = kind === 'renders/min' ? '📊' : '⚠';
-    glog(conn.roomCode, `${warn} ${who}: ${kind} ${ms}${kind === 'renders/min' ? '' : 'ms'}${data.extra ? ' (' + String(data.extra).slice(0, 80) + ')' : ''} · phase ${String(data.phase || '').slice(0, 30)}`);
+    const unit = { 'renders/min': '', frames: ' fps', sounds: '', device: null, 'sound blocked': '' }[kind];   // v1.0.277: perf-log.js; undefined = a problem in ms
+    const warn = unit === undefined || kind === 'sound blocked' ? '⚠' : '📊';
+    glog(conn.roomCode, `${warn} ${who}: ${kind}${unit === null ? '' : ` ${ms}${unit === undefined ? 'ms' : unit}`}${data.extra ? ' (' + String(data.extra).replace(/[\r\n]/g, ' ').slice(0, 200) + ')' : ''} · phase ${String(data.phase || '').slice(0, 30)}`);
   },
 
   // v1.0.156: review log — a host board opened with ?review=1 sends timestamped lines of what it showed and played
@@ -576,9 +570,7 @@ const handlers = {
     G = resetRoom(code);   // v1.0.130: cancels old timers, keeps the host key
     // v1.0.214: forget every phone's seat, like new_game — the reset re-adds bots in seats 0..n, so an old phone
     // socket kept pointing at a bot's seat (playtest 2026-12-03: its close paused the game as "Crowe disconnected")
-    for (const [, c] of clients) {
-      if (c.roomCode === code && !c.isBoard) { c.playerIdx = null; c.sessionKey = null; }
-    }
+    _releaseSeats(code);
     broadcast();
   },
 
@@ -589,13 +581,7 @@ const handlers = {
     const code = G.roomCode;
     log(`🔄 New game — returning to lobby`);
     G = resetRoom(code);   // v1.0.130: cancels old timers, keeps the host key
-    // Update all room-member connections to the new G
-    for (const [, c] of clients) {
-      if (c.roomCode === code) {
-        c.playerIdx = null;
-        c.sessionKey = null;
-      }
-    }
+    _releaseSeats(code);
     broadcast();
   },
 
@@ -622,6 +608,16 @@ const handlers = {
     }
   },
 
+  // v1.0.273: the board's Game Over moment has handed over to the standings — phones may show the winner now
+  standings_shown(ws, conn, data) {
+    if (!conn.isBoard || conn.isSpectator || !G || G.phase !== 'game_over' || G.standingsShown) return;
+    G.standingsShown = true;
+    for (const [socket, c] of clients) {
+      if (socket.destroyed || c.roomCode !== G.roomCode || c.isBoard || c.isSpectator) continue;
+      wsSend(socket, { type: 'standings_shown' });
+    }
+  },
+
   // Board signals that the round callout overlay animation is complete — resume to shop
   round_callout_complete(ws, conn, data) {
     if (!conn.isBoard) return; // only board can signal this
@@ -642,24 +638,26 @@ const handlers = {
 
   buy(ws, conn, data) {
     if (!guardTurn(ws, conn, ['shop'], 'Not shop phase')) return;
+    if (_shopStale(data)) return;
     const p = G.players[G.currentPlayer];
     if (p.hand.length >= 5) return sendError(ws, 'Hand full');
     const offer = G.shopOffers.find(o => o.iid === data.iid);
     if (!offer) return sendError(ws, 'Invalid offer');
     const price = shopPrice(p, offer);   // v1.0.150
     if (!canSpend(p, price)) return sendError(ws, 'Not enough Mana (keep 1✦)');   // v1.0.229
+    if (poolLeft(offer.id) <= 0) return sendError(ws, 'Sold out');   // v1.0.262 (v1.0.276: checked before the Mana is taken)
     p.mana -= price;
     const m = makeSummon(offer.id);
     p.hand.push(m);
+    poolTake(offer.id);   // v1.0.262
     G.shopOffers = G.shopOffers.filter(o => o.iid !== offer.iid);
     log(`🛒 ${p.name} bought ${m.name} (−${price}✦${price !== m.cost ? `, list ${m.cost}✦` : ''})`);
-    shopClosed(p, true);
-    G.phase = 'roll';
-    broadcast();
+    _shopUsed(p, { kind: 'buy', name: m.name, amt: price });
   },
 
   sell(ws, conn, data) {
     if (!guardTurn(ws, conn, ['shop'], 'Not shop phase')) return;
+    if (_shopStale(data)) return;
     const p = G.players[G.currentPlayer];
     const idx = p.hand.findIndex(m => m.iid === data.iid);
     if (idx === -1) return sendError(ws, 'Summon not in hand');
@@ -667,17 +665,15 @@ const handlers = {
     const refund = Math.floor(m.cost * (m.hp / m.maxHp));
     p.hand.splice(idx, 1);
     p.mana += refund;
+    poolReturn(m);   // v1.0.262: sold cards go back to the shop pool (Ascendants just leave play → back at the Temple)
     log(`💰 ${p.name} sold ${m.name} for ${refund}✦`);
-    shopClosed(p, false);   // v1.0.150
-    G.phase = 'roll';
-    broadcast();
+    _shopUsed(p, { kind: 'sell', name: m.name, amt: refund });
   },
 
-  skip_shop(ws, conn, data) {
+  skip_shop(ws, conn, data) {   // "Roll": skip the shop, or stop after one action
     if (!guardTurn(ws, conn, ['shop'], 'Not shop phase')) return;
-    shopClosed(G.players[G.currentPlayer], false);   // v1.0.150
-    G.phase = 'roll';
-    broadcast();
+    if (_shopStale(data)) return;
+    _shopDone(G.players[G.currentPlayer]);
   },
 
   // ── Stalemate ──────────────────────────────────────────────────────────────
@@ -714,13 +710,6 @@ const handlers = {
     G.phase = 'shop';
     broadcast();
   },
-
-  // Legacy aliases — kept for old clients
-  stalemate_attack(ws, conn, data) { return handlers.stalemate_fight(ws, conn, data); },
-  stalemate_skip(ws, conn, data)   { return handlers.stalemate_continue(ws, conn, data); },
-  stalemate_move(ws, conn, data)   { return handlers.stalemate_continue(ws, conn, data); },
-  stalemate_buy(ws, conn, data)    { return handlers.stalemate_continue(ws, conn, data); },
-  stalemate_sell(ws, conn, data)   { return handlers.stalemate_continue(ws, conn, data); },
 
   // ── Setup phase ────────────────────────────────────────────────────────────
 
@@ -790,7 +779,6 @@ const handlers = {
     tile.ownerId = G.currentPlayer;
     tile.summonId = m.iid;
     tile.summonInstance = m;
-    tile.neverOwned = false; // Phase 1: mark tile as ever-claimed
     log(`🚩 ${p.name} claimed tile ${p.position} with ${m.name} (−${fee}✦)`);
     _voice(m.id, 'claim');
 
@@ -843,6 +831,8 @@ const handlers = {
     if (!attM) return sendError(ws, 'Summon not in hand');
     // Note: Ascendants can always be used in battle — condition only gates tile claiming
 
+    const _crownWas = crownHolder();   // v1.0.278: the bounty is on whoever wears the crown as the fight begins
+
     // v1.0.94: start recording battle effects
     _fx = []; _fxAttM = attM; _fxDefM = defM;
 
@@ -880,17 +870,17 @@ const handlers = {
     // Weapon Smith aura — +5 ATK to attacker per copy IN HAND of attacker (stacks, per xlsx)
     const weaponSmithCount = p.hand.filter(m => m.id === 'weapon_smith').length;
     if (weaponSmithCount > 0) {
-      attM.atk += weaponSmithCount * 1;
+      attM.atk += weaponSmithCount * ABILITY.weaponSmith;
       log(`⚒️ Weapon Smith ×${weaponSmithCount}: ${attM.name} ATK → ${attM.atk}`);
-      fx('att', 'Weapon Smith', `${weaponSmithCount} in hand: +${weaponSmithCount * 1} ATK`, `+${weaponSmithCount * 1} ATK`, 'good');
+      fx('att', 'Weapon Smith', `${weaponSmithCount} in hand: +${weaponSmithCount * ABILITY.weaponSmith} ATK`, `+${weaponSmithCount * ABILITY.weaponSmith} ATK`, 'good');
     }
 
     // Forge aura — +5 DEF to defender per copy stationed by defending player (stacks)
     const forgeCount = G.board.filter(t => t.ownerId === tile.ownerId && t.summonInstance && t.summonInstance.id === 'forge').length;
     if (forgeCount > 0) {
-      defM.def += forgeCount * 1;
+      defM.def += forgeCount * ABILITY.forge;
       log(`🔩 Forge ×${forgeCount}: ${defM.name} DEF → ${defM.def}`);
-      fx('def', 'Forge', `${forgeCount} stationed: +${forgeCount * 1} DEF`, `+${forgeCount * 1} DEF`, 'good');
+      fx('def', 'Forge', `${forgeCount} stationed: +${forgeCount * ABILITY.forge} DEF`, `+${forgeCount * ABILITY.forge} DEF`, 'good');
     }
 
     // v1.0.119: Omens on the defending tile
@@ -938,12 +928,13 @@ const handlers = {
     defM.def = origDefDef;
 
     log(`⚔️ ${p.name}(${attM.name}) attacks ${defOwner.name}(${defM.name}) on tile ${p.position}`);
-    log(`   ATK dealt ${atkDmg}, DEF struck back ${defDmg} — ${outcome}`);
+    log(`   ATK dealt ${atkDmg}, DEF struck back ${defDmg} — ${({ attacker_wins: 'attacker wins', defender_wins: 'defender holds', stalemate: 'stalemate', mutual: 'both fall' })[outcome] || outcome}`);
 
     // snapshot both monsters before _applyBattleOutcome mutates them
     // mana deltas: attacker_wins(+4/−4), defender_wins(−8/+4), mutual(−8/+4), stalemate(−4/+4)
     const _manaDeltaMap = { attacker_wins:[+4,-4], defender_wins:[-8,+4], mutual:[-8,+4], stalemate:[-4,+4] };
-    const [_attDelta, _defDelta] = _manaDeltaMap[outcome] || [0,0];
+    const _mult = stakesNow().mult;   // v1.0.279: Double Stakes (same factor as _battleMana)
+    const [_attDelta, _defDelta] = (_manaDeltaMap[outcome] || [0,0]).map(d => d * _mult);
     G.lastBattle = {
       attackerIdx: G.currentPlayer,
       defOwnerIdx: tile.ownerId,
@@ -960,6 +951,7 @@ const handlers = {
     const _rvSnap = _rivalrySnap(p, defOwner);   // v1.0.158
     _applyBattleOutcome(outcome, p, attM, defOwner, defM, tile, p.position);
     G.lastBattle.rivalry = _rivalryApply(_rvSnap, p, defOwner);   // v1.0.158: revenge / denied / streak callouts for the board
+    G.lastBattle.bounty = _payCrownBounty(_crownWas, outcome, p, attM, defOwner, defM);   // v1.0.278
     G.lastBattle.strikes = _strikes || [];   // v1.0.240
     G.lastBattle.dice = _battleDice ? { ab: _battleDice.ab, aw: _battleDice.aw, db: _battleDice.db, dw: _battleDice.dw } : null;   // v1.0.159
     // v1.0.117: Fortune payouts — Curse bounty to the taker, Blessing payout (+ Exaltation heal) to the holder
@@ -1003,6 +995,7 @@ const handlers = {
     // Was: 3500, or 5500 + 600 per callout.
     const _two = G.lastBattle.atkDmg > 0 && G.lastBattle.defDmg > 0;
     scheduleRoomAction(G.roomCode, advanceTurn, (_two ? BATTLE_FIGHT_MS.two : BATTLE_FIGHT_MS.one) + (_nFx ? 300 + _nFx * 400 : 0) + BATTLE_FIGHT_MS.read
+      + (G.lastBattle.bounty ? 800 : 0)   // v1.0.278: a beat to read the Crown Bounty
       + ((_rvO => (_rvO.revenge || _rvO.denied || _rvO.streakEnded || (_rvO.streak && _rvO.streak.n >= 3)) ? 800 : 0)(G.lastBattle.rivalry || {})));   // v1.0.158: a beat to read REVENGE / DENIED / streak
   },
 
@@ -1022,8 +1015,10 @@ const handlers = {
 
   retreat(ws, conn, data) {
     if (!guardTurn(ws, conn, ['resolve:battle'])) return;
-    const p = G.players[G.currentPlayer];
-    const penalty = Math.min(p.mana, MANA_PENALTY);
+    const p = G.players[G.currentPlayer], _st = stakesNow();
+    // v1.0.279: final round — with a summon that can fight, you fight. An empty hand is still a forced retreat.
+    if (_st.noRetreat && p.hand.some(m => m.hp > 0)) return sendError(ws, 'No retreat in the final round. Pick a summon and fight!');
+    const penalty = Math.min(p.mana, _st.retreat);
     p.mana -= penalty;
     if (penalty > 0) _trackBattleMana(p, -penalty);
     log(`🏃 ${p.name} retreated — paid ${penalty}✦ penalty`);
@@ -1122,7 +1117,7 @@ const handlers = {
     const p = G.players[G.currentPlayer];
     const m = p.hand.find(h => h.iid === data.iid);
     if (!m) return sendError(ws, 'Summon not in hand');
-    if (!templeCanOffer(m)) return sendError(ws, "The Temple won't accept that summon");
+    if (!templeCanOffer(m)) return sendError(ws, m && templeAscendantFor(m) && templeTaken(m.type) ? 'That Ascendant is already claimed' : "The Temple won't accept that summon");
     if (!canSpend(p, TEMPLE_COST)) return sendError(ws, 'Not enough Mana (keep 1✦)');   // v1.0.229
     const asc = templeAscendantFor(m);
     p.mana -= TEMPLE_COST;
@@ -1143,7 +1138,8 @@ const handlers = {
     if (conn.playerIdx !== G.currentPlayer) return;
     const p = G.players[G.currentPlayer];
     const m = data.iid == null ? null : p.hand.find(h => h.iid === data.iid);
-    const view = m && templeCanOffer(m) ? { iid: m.iid, card: serializeBoardMonster(m) } : null;
+    const claimed = !!(m && !m.isSpecial && m.rarity !== 'rare' && m.rarity !== 'support' && templeAscendantFor(m) && templeTaken(m.type));   // v1.0.262
+    const view = m && (templeCanOffer(m) || claimed) ? { iid: m.iid, card: serializeBoardMonster(m), claimed } : null;
     if ((G.pendingTemple.view && G.pendingTemple.view.iid) === (view && view.iid)) return;
     G.pendingTemple.view = view;
     sendPreview('temple', G.pendingTemple.view);   // v1.0.232: a small message to the board + spectators, not the whole game
@@ -1186,11 +1182,11 @@ const handlers = {
       if (gain > 0) healed++;
     });
     p.healCount++;
-    log(`💚 ${p.name} used Healing Shrine — all monsters +${SHRINE_HEAL} HP (${healed} healed, −${SHRINE_COST}✦)`);
+    log(`💚 ${p.name} used the Healing Spring — all summons +${SHRINE_HEAL} HP (${healed} healed, −${SHRINE_COST}✦)`);
     G.phase = 'resolve:heal_tile';
     G.healDoneAt = Date.now();   // v1.0.160: blocks a second heal / skip while the 800 ms hand-off runs
     broadcast();
-    scheduleRoomAction(G.roomCode, advanceTurn, 800);
+    scheduleRoomAction(G.roomCode, advanceTurn, p.isBot ? 800 : 2600);   // v1.0.274: a player's phone fills the HP bars first
   },
 
   heal_tile_skip(ws, conn, data) {
@@ -1571,8 +1567,8 @@ const handlers = {
       if (pending.cardId === 'levy') {   // v1.0.150 — a second Levy just replaces the first
         target.wcEffects.levy = true;
         (target.wcBy = target.wcBy || {}).levy = p.idx;
-        notifyTarget('levy', 'Levy', 'Your next shop: buys cost +50%. Skipping or selling uses it up.', 'low');
-        log(`🃏 Levy — ${target.name}'s next shop costs +50%`);
+        notifyTarget('levy', 'Levy', 'Your next shop: the first buy costs +50%. Buying nothing uses it up.', 'low');
+        log(`🃏 Levy — ${target.name}'s next first buy costs +50%`);
       }
       if (pending.cardId === 'rattle') {
         target.wcEffects.rattle = true;
@@ -1665,7 +1661,6 @@ const handlers = {
 
     // Transfer tile ownership — stationed monster stays on tile, now fights for new owner
     tile.ownerId = G.currentPlayer;
-    tile.neverOwned = false; // Phase 1: mark tile as ever-claimed
     // summonInstance and summonId remain unchanged — the monster defects in place
 
     // Notify previous owner

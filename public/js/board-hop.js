@@ -53,7 +53,7 @@ const TOKEN_HOP = {
     if (!(S.pitchRamp > 0)) { SFX.tokenHop(); return; }
     try {
       const L = _sfxLvl(); if (L <= 0) return;
-      _ac = _ac || new (window.AudioContext || window.webkitAudioContext)();
+      _ac = SGAudio.ctx();
       const f = 300 * (1 + S.pitchRamp * (n > 1 ? (i - 1) / (n - 1) : 0)), now = _ac.currentTime;
       [[f, 'sine', 0.085], [f * 2, 'triangle', 0.03]].forEach(([fr, type, vol]) => {
         const o = _ac.createOscillator(), g = _ac.createGain(); o.connect(g); g.connect(_ac.destination);

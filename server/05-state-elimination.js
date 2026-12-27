@@ -71,6 +71,28 @@ function serializeShopMonster(m) { return { ...monCore(m), ...monExt(m), isSpeci
 function serializeTempleMonster(m) { return { ...monCore(m), ...monSpecial(m), isSpecial:true, charm:false }; }
 
 // v1.0.239: the staggered reveal's public view rides on every state (v1.0.258: the old held pre-battle view is gone — unused since v1.0.245)
+// v1.0.278: the crown lives on the server now (the board used to work it out itself), so the crown on screen and the Crown
+// Bounty always agree. Same rule as the game-over ranking: active before Sanctioned, then most tiles, then most Mana.
+// A dead heat on both keeps the current holder if they're in it, else nobody.
+function crownHolder() {
+  if (!G || !G.board || !G.players || G.phase === 'lobby' || G.phase === 'setup') { if (G) G.crownIdx = null; return null; }
+  const tiles = {};
+  for (const t of G.board) if (t.ownerId != null) tiles[t.ownerId] = (tiles[t.ownerId] || 0) + 1;
+  const key = p => [p.sanctioned ? 0 : 1, tiles[p.idx] || 0, p.mana || 0];
+  const cmp = (a, b) => { const x = key(a), y = key(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return y[i] - x[i]; return 0; };
+  const alive = G.players.filter(p => !p.eliminated).sort(cmp), best = alive[0];
+  let idx = null;
+  if (best && tiles[best.idx] > 0) {
+    const top = alive.filter(p => cmp(p, best) === 0);
+    idx = top.length === 1 ? best.idx : top.some(p => p.idx === G.crownIdx) ? G.crownIdx : null;
+  }
+  return (G.crownIdx = idx);
+}
+// What beating the crown holder pays right now (0 = no bounty yet / too few players)
+function crownBountyNow() {
+  return G.players.length >= CROWN_BOUNTY.minPlayers && curRound() >= CROWN_BOUNTY.fromRound ? CROWN_BOUNTY.mana : 0;
+}
+
 function publicState() {
   const R = G && G.battleReveal;
   const s = _publicStateCore();
@@ -138,6 +160,8 @@ function _publicStateCore() {
     turnCount: G.turnCount,
     round: curRound(),   // v1.0.127
     roundLimit: G.roundLimit,
+    crownIdx: crownHolder(), crownBounty: crownBountyNow(),   // v1.0.278
+    stakes: stakesNow(),   // v1.0.279: Double Stakes
     events: G.events.slice(0, 15),
     players,
     board,
@@ -145,11 +169,16 @@ function _publicStateCore() {
     pendingChest: G.pendingChest,
     pendingTemple: G.pendingTemple ? {   // v1.0.155: Temple v2
       cost: TEMPLE_COST,
-      ascendants: Object.fromEntries(SPECIALS.map(s => [s.type, { ...serializeTempleMonster(rosterView(s)), canUse: canUseSpecial(G.currentPlayer, s) }])),
+      ascendants: Object.fromEntries(SPECIALS.map(s => [s.type, { ...serializeTempleMonster(rosterView(s)), canUse: canUseSpecial(G.currentPlayer, s), taken: templeTaken(s.type) }])),   // v1.0.262: taken = "Claimed"
       view: G.pendingTemple.view || null,   // the card the player is looking at (board mirror) — the Ascendant stays hidden
     } : null,
     templeResult: G.templeResult || null,   // v1.0.155: { seq, playerIdx, left } or { seq, playerIdx, offered, ascendant }
-    shopOffers: G.shopOffers.map(o => ({ ...serializeShopMonster(o), price: shopPrice(G.players[G.currentPlayer], o) })),   // v1.0.150: price after Levy / Bargain / Patronage
+    shop: G.phase === 'shop' ? { used: shopTurn().used, left: SHOP_ACTIONS - shopTurn().used, bought: shopTurn().bought, last: shopTurn().last } : null,   // v1.0.276
+    shopOffers: G.shopOffers.map(o => ({ ...serializeShopMonster(o), price: shopPrice(G.players[G.currentPlayer], o), left: G.pool ? poolLeft(o.id) : null })),   // v1.0.262: left = copies in the pool
+    pool: G.pool || null,   // v1.0.262: copies left per card id (null = old room, unlimited)
+    poolTotal: G.pool ? poolTotal() : null,
+    poolStartTotal: G.poolStart ? Object.values(G.poolStart).reduce((a, b) => a + b, 0) : null,   // v1.0.263
+    poolGroups: poolGroups(),   // v1.0.263: { Light:{left,start}, …, rare, support, temple:[{type,taken}] }   // v1.0.150: price after Levy / Bargain / Patronage
     lastBattle: G.lastBattle || null,
     pendingAttackerSummon: G.pendingAttackerSummon || null,
     pendingLanding: G.pendingLanding || null,
@@ -178,14 +207,13 @@ function _publicStateCore() {
     wcTable: G.wcTable || null,   // v1.0.110
     skipSetup: !!G.skipSetup,               // v1.0.112
     battleDice: true,      // v1.0.159 (v1.0.258: always on; kept for older clients)
-    battleRules: G.battleRules === 'v3' ? 'v3' : 'v1',   // v1.0.178
-    diceTables: G.battleRules === 'v3'   // v1.0.178: v3 dice shown relative to rolling a 3 (hit ×N/3, damage taken ×3/N)
-      ? { black: [1/3, 2/3, 1, 4/3, 5/3, 2].map(x => +x.toFixed(3)), white: [3, 1.5, 1, 0.75, 0.6, 0.5] }
-      : { black: DICE_BLACK, white: DICE_WHITE },
+    battleRules: 'v3',     // v1.0.272: the only rules (kept for older clients)
+    diceTables: { black: [1/3, 2/3, 1, 4/3, 5/3, 2].map(x => +x.toFixed(3)), white: [3, 1.5, 1, 0.75, 0.6, 0.5] },   // relative to rolling a 3 (hit ×N/3, damage taken ×3/N)
     battleRoll: null,              // v1.0.260: the 'together' dice roll is gone (kept null for older clients)
     diceOrder: 'staggered',        // v1.0.238 · v1.0.260: the only order
     sanction: G.sanction || null,
     lastWheel: G.lastWheel || null,          // v1.0.117: { seq, playerIdx, pos, upright, before, after, jackpot }            // v1.0.115: { seq, playerIdx, offers, pickedPos, omenOffers, result }
+    standingsShown: !!G.standingsShown,     // v1.0.273
     rankings: G.rankings || null,           // v1.0.113: was built in endGame() but never exported — board fell back to its own sort
     autoSetupRunning: !!G.autoSetupRunning, // v1.0.112
     lastVoice: G.lastVoice || null,
@@ -278,6 +306,12 @@ function curRound() {
 function isFinalRound() {
   return curRound() >= G.roundLimit;   // v1.0.127
 }
+// v1.0.279: what a battle is worth this round — { mult, retreat, noRetreat }
+function stakesNow() {
+  const on = G.phase !== 'lobby' && G.phase !== 'setup' && curRound() > G.roundLimit - STAKES.rounds;
+  const mult = on ? STAKES.mult : 1;
+  return { mult, retreat: MANA_PENALTY * mult, noRetreat: on && isFinalRound() };
+}
 function redeemBlockReason(playerIdx) {
   const p = G.players[playerIdx];
   if (!p || !p.sanctioned || p.eliminated) return 'Not Sanctioned';
@@ -344,7 +378,6 @@ function forfeitPlayer(idx, reason) {
     G._forfeitGen = (G._forfeitGen || 0) + 1;
     G.pendingWildCard = false; G.wildCardDrawn = null; G.wildCardPending = null; G.wcTable = null; G.wcBought = null;
     G.pendingTemple = null; G.pendingChest = null; G.pendingLanding = null;
-    G.pendingAttackerMonster = null;
     if (G.phase === 'setup') { if (!G.autoSetupRunning) advanceSetupTurn(); return true; }   // v1.0.112: Auto Setup skips leavers itself
     if (G.phase === 'resolve:round_callout') {
       // Turn hasn't started yet — hand it to the next active player; callout continues

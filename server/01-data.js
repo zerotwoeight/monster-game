@@ -11,10 +11,6 @@ const PORT = process.env.PORT || 3000;
 
 const TYPES = ['Light','Dark','Arcane','Undead','Beast','Nature'];
 
-const TYPE_COLOR = {
-  Light:'#e0c07a', Dark:'#b56fd0', Arcane:'#7f92e8',
-  Undead:'#5fb3a4', Beast:'#d98a5a', Nature:'#7fb36a'
-};
 
 // Strong[A] = type A beats
 const TYPE_STRONG = { Light:'Undead', Dark:'Beast', Arcane:'Dark', Undead:'Arcane', Beast:'Nature', Nature:'Light' };
@@ -27,7 +23,7 @@ const ROSTER = [
   {id:'dawnguard',      type:'Light',  name:'Dawnguard',      arch:'guardian',  hp:60, maxHp:60, atk:18, def:12, cost:12, gen:3, isSpecial:false},
   {id:'high_paladin',   type:'Light',  name:'High Paladin',   arch:'vanguard',  hp:35, maxHp:35, atk:25, def:9,  cost:10, gen:2, isSpecial:false},
   {id:'ardent_saint',   type:'Light',  name:'Ardent Saint',   arch:'ascendant', hp:65, maxHp:65, atk:25, def:15, cost:10, gen:5, isSpecial:true,
-    special:'Aura of Renewal',  specialDesc:'Heal all friendly stationed summons 5 HP/turn',
+    special:'Aura of Renewal',  specialDesc:'Heal all friendly stationed summons 10 HP/turn',
     condition:'healed2', conditionDesc:'Healed 2+ summons this game'},
   // Light — new
   {id:'dawn_striker',   type:'Light',  name:'Dawn Striker',   arch:'assailant', hp:25, maxHp:25, atk:36, def:6,  cost:8,  gen:2, isSpecial:false},
@@ -64,7 +60,7 @@ const ROSTER = [
   {id:'death_knight',   type:'Undead', name:'Death Knight',   arch:'guardian',  hp:60, maxHp:60, atk:18, def:12, cost:12, gen:3, isSpecial:false},
   {id:'shade_walker',   type:'Undead', name:'Shade Walker',   arch:'vanguard',  hp:35, maxHp:35, atk:25, def:9,  cost:10, gen:2, isSpecial:false},
   {id:'demon_lord',     type:'Undead', name:'Demon Lord',     arch:'ascendant', hp:85, maxHp:85, atk:40, def:8,  cost:10, gen:5, isSpecial:true,
-    special:'Last Rite', specialDesc:'When HP hits 0, survive at 15 HP instead (once per game)',
+    special:'Last Rite', specialDesc:'When HP hits 0, survive at 30 HP instead (once per game)',
     condition:'lost2', conditionDesc:'Had 2+ summons destroyed in battle this game', lastRiteUsed:false},
   // Undead — new
   {id:'grave_specter',  type:'Undead', name:'Grave Specter',  arch:'assailant', hp:18, maxHp:18, atk:42, def:4,  cost:8,  gen:2, isSpecial:false},
@@ -110,23 +106,31 @@ const ROSTER = [
   // ── Support Cards — neutral (no element), passive aura while stationed ──
   {id:'mana_refinery', type:null, name:'Mana Refinery', arch:'support', rarity:'support',
    hp:18, maxHp:18, atk:1, def:10, cost:12, gen:0, isSpecial:false,
-   supportDesc:'+1✦/round per friendly stationed summon (needs ≥1 Refinery; copies don\'t stack)'},
+   supportDesc:'+1✦/round per friendly stationed summon, per Refinery stationed (stacks)'},
   {id:'weapon_smith',  type:null, name:'Weapon Smith',  arch:'support', rarity:'support',
    hp:18, maxHp:18, atk:1, def:10, cost:12, gen:0, isSpecial:false,
-   supportDesc:'+5 ATK to your attacker per copy in hand (stacks)'},
+   supportDesc:'+2 ATK to your attacker per copy in hand (stacks)'},
   {id:'forge',         type:null, name:'Forge',         arch:'support', rarity:'support',
    hp:18, maxHp:18, atk:1, def:10, cost:12, gen:0, isSpecial:false,
-   supportDesc:'+5 DEF to your defender per copy stationed (stacks)'},
+   supportDesc:'+1.5 DEF to your defender per copy stationed (stacks)'},
   {id:'field_medic',   type:null, name:'Field Medic',   arch:'support', rarity:'support',
    hp:18, maxHp:18, atk:1, def:10, cost:12, gen:0, isSpecial:false,
-   supportDesc:'+2 HP/round to all stationed summons (stacks)'},
+   supportDesc:'+8 HP/round to all your other stationed summons (stacks)'},
 ];
 
 const SPECIALS  = ROSTER.filter(m => m.isSpecial);
 // v1.0.155: Temple v2 — offer a summon, receive its element's Ascendant for TEMPLE_COST. Ascendant cost 20 → 10 (sell refund max 10).
 const TEMPLE_COST = 15;
 function templeAscendantFor(m) { return SPECIALS.find(s => s.type === m.type) || null; }
-function templeCanOffer(m) { return !!(m && m.type && !m.isSpecial && m.rarity !== 'rare' && m.rarity !== 'support' && templeAscendantFor(m)); }
+function templeCanOffer(m) { return !!(m && m.type && !m.isSpecial && m.rarity !== 'rare' && m.rarity !== 'support' && templeAscendantFor(m) && !templeTaken(m.type)); }
+// v1.0.262: one of each Ascendant. Taken = that element's Ascendant is in any player's hand or stationed on any tile
+// (wild included). Worked out live, so a destroyed Ascendant, or one in a leaver's discarded hand, is back at the Temple.
+function templeTaken(type) {
+  if (!G) return false;
+  for (const p of G.players || []) for (const m of (p.hand || [])) if (m && m.isSpecial && m.type === type) return true;
+  for (const t of G.board || []) { const m = t && t.summonInstance; if (m && m.isSpecial && m.type === type) return true; }
+  return false;
+}
 const RARES     = ROSTER.filter(m => m.rarity === 'rare');
 const SUPPORTS  = ROSTER.filter(m => m.rarity === 'support');
 const NORMALS   = ROSTER.filter(m => !m.isSpecial && !m.rarity);
@@ -140,11 +144,11 @@ const WILD_CARD_POOLS = {
     { id:'delay',   name:'Delay',   cost:5, tier:'low',  target:'player',      desc:'Force a target player to skip their shop phase next turn' },
     { id:'jinx',    name:'Jinx',    cost:5, tier:'low',  target:'player',      desc:"Target player's passive mana income next turn is halved" },
     // v1.0.150 — Wild Cards v2, batch 1
-    { id:'levy',        name:'Levy',        cost:5, tier:'low', target:'player',        desc:"Target player's next shop: buys cost +50%. Skipping or selling uses it up" },
+    { id:'levy',        name:'Levy',        cost:5, tier:'low', target:'player',        desc:"Target player's next shop: the first buy costs +50%. Buying nothing uses it up" },
     { id:'keen_edge',   name:'Keen Edge',   cost:5, tier:'low', target:'own_summon',    desc:"One of your summons (hand or stationed) strikes +25% on its next strike" },
     { id:'wellspring',  name:'Wellspring',  cost:5, tier:'low', target:'self',          desc:'Gain 15✦ right now' },
     { id:'bane_ground', name:'Bane Ground', cost:5, tier:'low', target:'enemy_station', desc:"An enemy summon's tile permanently becomes the element that beats it" },
-    { id:'bargain',     name:'Bargain',     cost:5, tier:'low', target:'self',          desc:'Your next shop buy is half price. Skip or sell instead: +3✦' },
+    { id:'bargain',     name:'Bargain',     cost:5, tier:'low', target:'self',          desc:'Your next shop: the first buy is half price. Buy nothing instead: +3✦' },
     { id:'parry',       name:'Parry',       cost:5, tier:'low', target:'own_station',   desc:'One of your stationed summons: the first strike against it is halved' },   // v1.0.151
   ],
   mid: [
@@ -152,25 +156,33 @@ const WILD_CARD_POOLS = {
     { id:'fortify', name:'Fortify', cost:30, tier:'mid',  target:'self',        desc:'Your next defender takes −40% damage' },
     { id:'rattle',  name:'Rattle',  cost:30, tier:'mid',  target:'player',      desc:"Target player's next battle, their summon fights at half ATK" },
     { id:'poach',   name:'Poach',   cost:30, tier:'mid',  target:'player',      desc:"Steal a random summon from a target player's hand" },
-    { id:'patronage', name:'Patronage', cost:30, tier:'mid', target:'self', desc:'Your next two shop buys are free. Each of those shops you skip or sell instead: +8✦' },   // v1.0.150
+    { id:'patronage', name:'Patronage', cost:30, tier:'mid', target:'self', desc:'Your next two shops: the first buy in each is free. Each one you buy nothing in: +8✦' },   // v1.0.150
     { id:'aegis',     name:'Aegis',     cost:30, tier:'mid', target:'own_station',   desc:'One of your stationed summons: the first strike against it deals 0. It still strikes back' },   // v1.0.151
     { id:'disarm',    name:'Disarm',    cost:30, tier:'mid', target:'enemy_station', desc:"An enemy summon's next counter-strike deals 0" },   // v1.0.151
     { id:'sever',     name:'Sever',     cost:30, tier:'mid', target:'enemy_station', desc:'An enemy summon breaks free and goes wild: it belongs to nobody, and whoever lands there must fight it' },   // v1.0.152
   ],
   high: [
-    { id:'coup',     name:'Coup',     cost:60, tier:'high', target:'coup',    desc:'Sacrifice one summon from your hand to seize any occupied enemy tile. Their stationed summon defects — it stays on the tile and now fights for you.' },
-    { id:'plague',   name:'Plague',   cost:60, tier:'high', target:'player',  get desc() { return `All of a target player's stationed summons lose 40 HP`; } },
-    { id:'windfall', name:'Windfall', cost:60, tier:'high', target:'self',    desc:'Your passive mana income next turn is tripled' },
-    { id:'shatter',  name:'Shatter',  cost:60, tier:'high', target:'shatter', desc:'Destroy any 2 stationed summons on the board; both tiles go neutral' },
-    { id:'flurry',   name:'Flurry',   cost:60, tier:'high', target:'self',    desc:'Your next attack strikes twice: attack, counter, then a second strike' },   // v1.0.151
-    { id:'phoenix_pact', name:'Phoenix Pact', cost:60, tier:'high', target:'self', desc:'The next time your Mana hits 0 you come back at 30✦ instead of being Sanctioned' },   // v1.0.152
+    { id:'coup',     name:'Coup',     cost:50, tier:'high', target:'coup',    desc:'Sacrifice one summon from your hand to seize any occupied enemy tile. Their stationed summon defects — it stays on the tile and now fights for you.' },
+    { id:'plague',   name:'Plague',   cost:50, tier:'high', target:'player',  get desc() { return `All of a target player's stationed summons lose 40 HP`; } },
+    { id:'windfall', name:'Windfall', cost:50, tier:'high', target:'self',    desc:'Your passive mana income next turn is tripled' },
+    { id:'shatter',  name:'Shatter',  cost:50, tier:'high', target:'shatter', desc:'Destroy any 2 stationed summons on the board; both tiles go neutral' },
+    { id:'flurry',   name:'Flurry',   cost:50, tier:'high', target:'self',    desc:'Your next attack strikes twice: attack, counter, then a second strike' },   // v1.0.151
+    { id:'phoenix_pact', name:'Phoenix Pact', cost:50, tier:'high', target:'self', desc:'The next time your Mana hits 0 you come back at 30✦ instead of being Sanctioned' },   // v1.0.152
   ]
 };
 
 // v1.0.150: what a shop offer costs this player right now (Levy +50%, Bargain half, Patronage free; Levy + Bargain cancel)
 const DEATH_SENTENCE_CHANCE = 0.20;   // v1.0.152: Death Knight instant kill (was 0.10)
 const BARGAIN_CONSOLATION = 3, PATRONAGE_CONSOLATION = 8, PATRONAGE_SHOPS = 2, WELLSPRING_MANA = 15;
+// v1.0.276: two Shop actions per turn (Buy / Sell, any mix). Levy, Bargain and Patronage count for the first buy only.
+const SHOP_ACTIONS = 2;
+function shopTurn() {   // what the current player has done in this turn's shop
+  const k = G.turnCount + '|' + G.currentPlayer;
+  if (!G.shopTurn || G.shopTurn.k !== k) G.shopTurn = { k, used: 0, bought: false, last: null };
+  return G.shopTurn;
+}
 function shopPrice(p, o) {
+  if (G && G.phase === 'shop' && p && p.idx === G.currentPlayer && shopTurn().bought) return o.cost;
   const s = p && p.wcShop, lev = !!(p && p.wcEffects && p.wcEffects.levy);
   if (s && s.kind === 'patronage') return 0;
   const bar = !!(s && s.kind === 'bargain');
@@ -179,7 +191,7 @@ function shopPrice(p, o) {
   if (lev) return Math.ceil(o.cost * 1.5);
   return o.cost;
 }
-// v1.0.150: the shop closed (buy / sell / skip) — use up Levy, Bargain or one Patronage shop; consolation if nothing was bought
+// v1.0.150: the shop closed (both actions used, or the player rolled early) — use up Levy, Bargain or one Patronage shop; consolation if nothing was bought
 function shopClosed(p, bought) {
   if (p.wcEffects && p.wcEffects.levy) p.wcEffects.levy = false;
   const s = p.wcShop;
@@ -307,7 +319,11 @@ function claimFee(m) { return m ? (CLAIM_FEE[m.arch] ?? m.cost) : 0; }
 // v1.0.229: a spend you choose must leave at least 1✦ (no spending down to 0). Free (0✦) is always allowed.
 function canSpend(p, cost) { return cost <= 0 || p.mana > cost; }
 const MANA_PENALTY        = 8;
-const HEAL_COST_PER_HP    = 1.5;
+// v1.0.278: Crown Bounty — extra Mana (from the bank) for beating the crown holder in battle, attacking or defending
+// v1.0.279: Double Stakes — in the last `rounds` rounds battle Mana (wins, losses, stalemates) and the retreat cost are × mult;
+// in the final round there is no retreat at all with a summon in hand. The Crown Bounty is not multiplied.
+const STAKES = { mult: 2, rounds: 2 };
+const CROWN_BOUNTY = { mana: 8, fromRound: 3, minPlayers: 3 };
 const DEFAULT_ROUND_LIMIT = 20; // rounds per player (selectable in lobby: 10/20/30)
 
 // ─── HELPERS ─────────────────────────────────────────────────────────────────
@@ -322,7 +338,7 @@ function generateRoomCode() {
 }
 
 // ─── v1.0.178: BATTLE V3 ─────────────────────────────────────────────────────
-// v1.0.211: v3 is the only rule set. G.battleRules is always 'v3' (old saves and set_battle_rules are forced to v3).
+// v1.0.211: v3 is the only rule set. G.battleRules is always 'v3' (start_game sets it, old saves included).
 // v3: dmg = 50 × (ATK × black die) ÷ (DEF × white die), stats on a 1–10 scale. Plan: claude/BATTLE_V3_PLAN.md.
 // Snapshot of v1 for a full revert: archive/battle-rules-v1/.
 const V3_STATS = {   // [atk, def, hp]
@@ -341,10 +357,27 @@ const V3_STATS = {   // [atk, def, hp]
 // v1.0.179: v3 type advantage = +2 ATK on the strike, disadvantage = −2 ATK (min 1). v1 keeps ×2 / ×0.5.
 const V3_TYPE_ATK = 3;   // v1.0.181: ±3 (playtest 2: weak-matchup one-shots too common at ±2)
 function v3TypeAtk(atk, typeMod) { if (atk <= 0 || typeMod === 1) return atk; return typeMod > 1 ? atk + V3_TYPE_ATK : Math.max(1, atk - V3_TYPE_ATK); }
-function isV3() { return true; }   // v1.0.211: Battle v3 LOCKED IN — v1 retired (code paths kept for reference only; rollback: archive/battle-rules-v1/)
-function BV(v1, v3) { return isV3() ? v3 : v1; }   // pick a flat number by battle rules
 // v3 scale for flat ATK / DEF bonuses: the big ±5 auras (and Moss Golem) → ×0.2 (±1), everything else → ×0.25
 const V3_AURA_SCALE = 0.2, V3_STACK_SCALE = 0.25;
+// v1.0.264: ability retune for Battle v3 (plan claude/ABILITY_RETUNE_PLAN.md). Every number here is in real v3 units —
+// tune here, nothing else needs to change. Stacks not listed (Void Reaper, Sorcerer, Razorclaw, Feral Striker) still use V3_STACK_SCALE.
+const ABILITY = {
+  dawnguardDef: 2, sunfireAtk: 2,          // adjacent friendly aura (was +1)
+  briarAtk: 2, groveDef: 2,                // board-wide, Nature summons only (was +1)
+  mossDef: 2, vineAtk: 1,                  // board-wide after 5 rounds stationed (was +1 / +0.75)
+  umbralDef: 1,                            // adjacent ENEMY −DEF (unchanged)
+  rareField: 1,                            // Luminar / Hex / Verdant +ATK and +DEF (was +0.5)
+  stonebackPerTile: 1,                     // +DEF per tile owned (was +0.5)
+  revenantPerSurvival: 1,                  // Cursed Revenant +DEF per survival (was +0.5)
+  oakAtk: 0.75, oakDef: 1.5,               // Ancient Oak per growth (DEF was +0.75)
+  packPerBeast: 1,                         // Pack Hunter +ATK per other Beast stationed (was +0.75)
+  darkPact: 0.5, arcanePact: 0.5,          // Shadow Paladin / Runic Duelist +ATK per ally (was +0.25)
+  deathRattle: 40, thornBurst: 30,         // on-death damage (was 25 / 15)
+  soulmend: 25, layOnHands: 40,            // heals (was 15 / 30)
+  cursedTouch: 15,                         // Shade Walker per turn, 2 turns (was 10)
+  weaponSmith: 2, forge: 1.5, fieldMedic: 8,   // Support, per copy (was +1 / +1 / 5)
+  refineryPerCopy: 1,                      // v1.0.266: Mana Refinery ✦ per stationed summon, per copy — stacks (was 1 total)
+};
 // Base stats for a summon under a rule set (keeps damage taken as a fraction of max HP when switching)
 function ruleStats(m, rules) {
   const t = ROSTER.find(r => r.id === m.id); if (!t) return m;
@@ -406,21 +439,57 @@ function shuffle(arr) {
   return arr;
 }
 
+// v1.0.262: Shop pool — a set number of copies per card, built at start_game from the round limit.
+// Round limit 10: everything 2x (Rares 1x) = 83. Over 10: Assailants + Vanguards 3x = 113. Ascendants never in it.
+// Starter hands and chest Free Summons come from outside the pool. Buy takes a copy out; Sell puts one back;
+// destroyed / Shatter / Sacrifice / Temple offering = gone. G.pool null (old saved rooms) = unlimited, old behaviour.
+function buildShopPool(roundLimit) {
+  const pool = {};
+  for (const m of NORMALS) pool[m.id] = (roundLimit > 10 && (m.arch === 'assailant' || m.arch === 'vanguard')) ? 3 : 2;
+  for (const m of RARES) pool[m.id] = 1;
+  for (const m of SUPPORTS) pool[m.id] = 2;
+  return pool;
+}
+// v1.0.263: pool view — counts per group for the phone (6 elements, Rare, Support) + which Ascendants are at the Temple
+function poolGroups() {
+  if (!G || !G.pool) return null;
+  const start = G.poolStart || {}, out = {};
+  const add = (k, id) => { const g = out[k] || (out[k] = { left: 0, start: 0 }); g.left += G.pool[id] || 0; g.start += start[id] || 0; };
+  for (const m of NORMALS) add(m.type, m.id);
+  for (const m of RARES) add('rare', m.id);
+  for (const m of SUPPORTS) add('support', m.id);
+  out.temple = SPECIALS.map(s => ({ type: s.type, taken: templeTaken(s.type) }));
+  return out;
+}
+function poolLeft(id) { return G && G.pool ? (G.pool[id] || 0) : Infinity; }
+function poolTotal() { return G && G.pool ? Object.values(G.pool).reduce((a, b) => a + b, 0) : Infinity; }
+function poolTake(id) { if (G && G.pool && G.pool[id] > 0) G.pool[id]--; }
+function poolReturn(m) {   // a sold card goes back (any card that belongs in the pool, starters included)
+  if (!G || !G.pool || !m || m.isSpecial) return;
+  if (!(m.id in G.pool)) return;
+  G.pool[m.id]++;
+}
+// Draw `n` different cards from `list`, weighted by copies left (no card shown twice in one shop).
+function _poolDraw(list, n, exclude) {
+  const out = [];
+  const bag = list.filter(m => !exclude.has(m.id)).map(m => ({ m, w: G && G.pool ? (G.pool[m.id] || 0) : 1 })).filter(x => x.w > 0);
+  while (out.length < n && bag.length) {
+    let r = Math.random() * bag.reduce((a, x) => a + x.w, 0);
+    let i = 0; for (; i < bag.length - 1; i++) { r -= bag[i].w; if (r < 0) break; }
+    out.push(bag[i].m); exclude.add(bag[i].m.id); bag.splice(i, 1);
+  }
+  return out;
+}
 function pickShopOffers() {
-  const pool = [...NORMALS];
-  shuffle(pool);
-  const offers = pool.slice(0, 5).map(m => ({ ...rosterView(m), iid: ++_iid }));
-  // ~10% chance: replace one slot with a rare dual-element monster
-  if (RARES.length > 0 && Math.random() < 0.10) {
-    const rare = RARES[rand(0, RARES.length - 1)];
-    offers[rand(0, 4)] = { ...rosterView(rare), iid: ++_iid };
-  }
-  // ~10% chance: replace one slot with a support card (independent roll)
-  if (SUPPORTS.length > 0 && Math.random() < 0.10) {
-    const sup = SUPPORTS[rand(0, SUPPORTS.length - 1)];
-    offers[rand(0, 4)] = { ...rosterView(sup), iid: ++_iid };
-  }
-  return offers;
+  const used = new Set();
+  // Same slot rule as before: ~10% a Rare slot, ~10% a Support slot (independent). Empty kind → that slot is a standard card.
+  const special = [];
+  if (Math.random() < 0.10) special.push(..._poolDraw(RARES, 1, used));
+  if (Math.random() < 0.10) special.push(..._poolDraw(SUPPORTS, 1, used));
+  const normals = _poolDraw(NORMALS, 5 - special.length, used);
+  const picks = normals.slice();
+  for (const sp of special) picks.splice(rand(0, picks.length), 0, sp);
+  return picks.map(m => ({ ...rosterView(m), iid: ++_iid }));   // fewer than 5 (or none) when the pool runs low
 }
 
 function buildBoard() {
@@ -471,18 +540,14 @@ function buildBoard() {
       tiles.push({ pos:i, kind:sp.kind, label:sp.label, icon:sp.icon,
                    element:null, ownerId:null, summonId:null,
                    // Phase 1: per-tile ability fields
-                   neverOwned: true,    // Grave Specter: true until first claimed
                    cursed: 0,           // Cursed Revenant / dark effects: turns remaining
-                   genReduction: 0,     // Spell Wraith steal: permanent gen reduction on tile
                  });
     } else {
       const el = elementAt.get(i);
       tiles.push({ pos:i, kind:'element', label:el, icon:'', element:el,
                    ownerId:null, summonId:null,
                    // Phase 1: per-tile ability fields
-                   neverOwned: true,    // Grave Specter: true until first claimed
                    cursed: 0,           // Cursed Revenant / dark effects: turns remaining
-                   genReduction: 0,     // Spell Wraith steal: permanent gen reduction on tile
                  });
     }
   }

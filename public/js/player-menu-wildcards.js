@@ -97,7 +97,7 @@ function confirmLeaveGame() {
 // v0.5.45 (G3): host nudge — buzz, replay the turn sound, full-screen card
 function _showNudge(msg) {
   try { if (navigator.vibrate) navigator.vibrate([180, 90, 180]); } catch(e) {}
-  const L = _sfxLvl(); if (L > 0) { try { const a = new Audio('/audio/Player-turn.mp3'); a.volume = L; a.play().catch(()=>{}); } catch(e) {} }
+  const L = _sfxLvl(); if (L > 0) { try { const a = new SgSound('/audio/Player-turn.mp3'); a.volume = L; a.play().catch(()=>{}); } catch(e) {} }
   let ov = document.getElementById('nudge-ov');
   if (ov) ov.remove();
   ov = document.createElement('div'); ov.id = 'nudge-ov';
@@ -108,7 +108,7 @@ function _showNudge(msg) {
       <div style="font-size:44px;line-height:1;animation:nudgeBell 1s ease-in-out 2">🔔</div>
       <div style="font-family:'Cinzel',serif;font-weight:800;font-size:20px;margin:12px 0 6px;color:var(--text,#fff)">${title}</div>
       <div style="font-size:13px;color:var(--text-dim,#bbb);margin-bottom:18px">${sub}</div>
-      <button class="action-btn" style="width:100%" onclick="document.getElementById('nudge-ov').remove()">Got it</button>
+      <button class="action-btn primary" style="width:100%" onclick="document.getElementById('nudge-ov').remove()">Got it</button>
     </div>
     <style>@keyframes nudgeIn{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}@keyframes nudgeBell{0%,100%{transform:rotate(0)}20%{transform:rotate(18deg)}40%{transform:rotate(-16deg)}60%{transform:rotate(10deg)}80%{transform:rotate(-6deg)}}</style>`;
   document.body.appendChild(ov);
@@ -142,13 +142,18 @@ function toggleHelp() {
   const o = document.getElementById('help-overlay');
   const visible = o.classList.toggle('visible');
   if (visible) buildHelpWheel();
+  if (visible) {   // v0.6.47: shop pool line
+    const d0 = document.getElementById('help-dmg');
+    if (d0 && !document.getElementById('help-pool')) {
+      const p = document.createElement(d0.tagName); p.id = 'help-pool'; p.className = d0.className; p.style.cssText = d0.style.cssText;
+      p.innerHTML = '<b style="color:var(--text)">Shop pool</b>: the shop has a limited stock of each card. Sold cards go back, destroyed ones are gone. The Temple holds one of each Ascendant, which returns if it is destroyed. Tap the gold pouch at the top to see what is left.';
+      d0.parentNode.insertBefore(p, d0.nextSibling);
+    }
+  }
   if (visible) {   // v0.5.88: v3 type ±3 ATK, Strong / Weak wording · v0.5.86: v3 type ±2 ATK · v0.5.85: Battle text follows the lobby Battle Rules (server v1.0.178)
-    const v3 = !(G && G.battleRules === 'v1');
     const d = document.getElementById('help-dmg');
-    if (d) d.innerHTML = v3
-      ? '<b style="color:var(--text)">Damage</b>: both players roll two dice. Your <b>power</b> is your ATK × your black die Their <b>guard</b> is their DEF × their white die. Damage = 50 × power ÷ guard. Element matchup: Strong +3 ATK, Weak −3 ATK. Hit with twice their guard and a 100 HP summon falls in one blow. Summons with 0 ATK never strike back.'
-      : '<b style="color:var(--text)">Damage</b>: your ATK minus their DEF, times the type modifier (minimum 1). Both players roll: the black die is the hit you deal and the white die is the hit you take.';
-    document.querySelectorAll('.help-heal').forEach(e => { e.textContent = v3 ? '40' : '20'; });
+    if (d) d.innerHTML = '<b style="color:var(--text)">Damage</b>: both players roll two dice. Your <b>power</b> is your ATK × your black die Their <b>guard</b> is their DEF × their white die. Damage = 50 × power ÷ guard. Element matchup: Strong +3 ATK, Weak −3 ATK. Hit with twice their guard and a 100 HP summon falls in one blow. Summons with 0 ATK never strike back.';
+    document.querySelectorAll('.help-heal').forEach(e => { e.textContent = '40'; });
   }
 }
 
@@ -232,7 +237,7 @@ const WC_TIERS = ['low', 'mid', 'high'];
 // v0.5.60: display names for ids with underscores, and Bane Ground's target element (the type that beats each type)
 const WC_NAMES = { keen_edge: 'Keen Edge', bane_ground: 'Bane Ground', parry: 'Parry', aegis: 'Aegis', disarm: 'Disarm', sever: 'Sever', phoenix_pact: 'Phoenix Pact' };
 const WC_BANE = { Light:'Nature', Dark:'Arcane', Arcane:'Undead', Undead:'Light', Beast:'Dark', Nature:'Beast' };
-const WC_LOW_MANA = 8;          // one retreat — below this after buying, warn
+const WC_LOW_MANA = 8;          // one lost battle — below this after buying, warn (× the stakes)
 let wcViewTier = null;          // tier open in the detail view (null = the three cards)
 let wcDrawKey = null;           // resets local state when a new draw (or a back-out) arrives
 
@@ -327,7 +332,7 @@ function renderWildCardDetail(dir = 0) {
     tally = `<div class="wc-tally bad"><span>${me.mana}✦</span><span class="op">−</span><span style="color:${ts.color}">${card.cost}✦</span><span class="op">=</span><span class="res">short ${shortBy(card.cost)}✦</span></div>
       <div class="wc-tally-note bad">You can't afford this card (you must keep 1✦).</div>`;
   } else {
-    const cls = left === 0 ? 'bad' : left < WC_LOW_MANA ? 'warn' : 'ok';
+    const cls = left === 0 ? 'bad' : left <= WC_LOW_MANA * _stk().mult - (_stk().mult < 2 ? 1 : 0) ? 'warn' : 'ok';
     tally = `<div class="wc-tally ${cls}"><span>${me.mana}✦</span><span class="op">−</span><span style="color:${ts.color}">${card.cost}✦</span><span class="op">=</span><span class="res">${left}✦ left</span></div>`;
     if (cls === 'bad') tally += `<div class="wc-tally-note bad">This leaves you at 0✦. Your next Mana loss Sanctions you.</div>`;
     else if (cls === 'warn') tally += `<div class="wc-tally-note warn">Low Mana: a retreat or lost battle could Sanction you.</div>`;
@@ -345,7 +350,7 @@ function renderWildCardDetail(dir = 0) {
     ${tally}
     <div class="wc-detail-btns">
       <button class="action-btn secondary" onclick="wcClose()">‹ Back</button>
-      <button class="action-btn" ${canAfford ? '' : 'disabled'} onclick="doWildCardSelect('${card.tier}')">Buy · ${card.cost}✦</button>
+      <button class="action-btn primary" ${canAfford ? '' : 'disabled'} onclick="doWildCardSelect('${card.tier}')">Buy · ${card.cost}✦</button>
     </div>`;
 
   // swipe left / right on the card area
@@ -382,7 +387,7 @@ function renderWildCardReveal() {
       <div class="wc-desc-block${wcRevFlipped ? ' visible' : ''}" id="wc-desc">${card.desc}</div>
       <div class="wc-detail-btns" id="wc-rev-btns">
         ${wcRevFlipped
-          ? `<button class="action-btn" onclick="send('wildcard_reveal')">Continue</button>`
+          ? `<button class="action-btn primary" onclick="send('wildcard_reveal')">Continue</button>`
           : `<button class="action-btn secondary" onclick="send('wildcard_back')">‹ Back · refund ${card.cost}✦</button>`}
       </div>
     </div>`;
@@ -400,7 +405,7 @@ function wcDoFlip() {
     const hint = document.getElementById('wc-tap-hint'), desc = document.getElementById('wc-desc'), b = document.getElementById('wc-rev-btns');
     if (hint) hint.style.display = 'none';
     if (desc) desc.classList.add('visible');
-    if (b) b.innerHTML = `<button class="action-btn" onclick="send('wildcard_reveal')">Continue</button>`;
+    if (b) b.innerHTML = `<button class="action-btn primary" onclick="send('wildcard_reveal')">Continue</button>`;
   }
   flipper.addEventListener('transitionend', revealCard, { once: true });
   setTimeout(revealCard, 750);
@@ -490,7 +495,7 @@ function renderWildCardTarget() {
     if (!n) html += `<div style="color:var(--text-mute);font-size:12px;padding:20px 16px;text-align:center">No enemy summon can be hit.</div>`;
     html += `</div>` + wcBackBtn();
   } else if (pending.cardId === 'mend') {
-    html += `<div class="wc-sub">Pick a stationed summon to heal +20 HP</div><div class="wc-target-list">`;
+    html += `<div class="wc-sub">Pick a stationed summon to heal +40 HP</div><div class="wc-target-list">`;
     const myTiles = G.board.filter(t => t.ownerId === myIdx && t.summon);
     if (myTiles.length === 0) {
       html += `<div style="color:var(--text-mute);font-size:12px;padding:20px 16px;text-align:center">No stationed summons to heal.</div>`;
@@ -498,7 +503,7 @@ function renderWildCardTarget() {
     for (const t of myTiles) {
       const m = t.summon;
       const missing = m.maxHp - m.hp;
-      const gain = Math.min(20, missing);
+      const gain = Math.min(40, missing);
       html += `<div class="wc-target-row" onclick="doWildCardTargetTile(${t.pos})">
         Tile ${t.pos} — <strong>${m.name}</strong> (${m.hp}/${m.maxHp} HP) · +${gain} HP
       </div>`;
@@ -604,7 +609,6 @@ function renderWildCardCoupSummon() {
   document.getElementById('main-content').innerHTML = html;
 }
 
-let wcShatterPicks = [];
 function renderWildCardShatter() {
   updateStatusBar(true);
   updateHandStrip(false);
@@ -645,7 +649,6 @@ function doWildCardTargetTile(pos) { send('wildcard_target', { tilePos: pos }); 
 function doWildCardCoupTile(pos) { send('wildcard_coup_tile', { tilePos: pos }); }
 function doWildCardCoupSummon(iid) { send('wildcard_coup_summon', { iid }); }
 function doWildCardCoupSkipSummon() { send('wildcard_coup_skip_summon', {}); }
-function doWildCardCoupCancel() { send('wildcard_coup_cancel', {}); }
 function doWildCardShatter(pos) { send('wildcard_shatter', { tilePos: pos }); }
 function doWildCardShatterConfirm() {
   const picks = G.wildCardPending?.picks || [];
@@ -656,58 +659,21 @@ function doWildCardShatterConfirm() {
 }
 
 // ─── Scroll position preservation ───────────────────────────────────────────
-function saveScrolls() {
-  const map = {};
-  document.querySelectorAll('[id]').forEach(el => {
-    if (el.scrollLeft > 0) map[el.id] = el.scrollLeft;
-  });
-  return map;
-}
-function restoreScrolls(map) {
-  for (const [id, left] of Object.entries(map)) {
-    const el = document.getElementById(id);
-    if (el) el.scrollLeft = left;
-  }
-}
 
 // ─── ACTIONS ────────────────────────────────────────────────────────────────
-function selectCard(iid) {
-  selectedIid = (selectedIid === iid) ? null : iid;
-  // Live preview on board during battle selection
-  if (G && G.phase === 'resolve:battle') {
-    send('preview_attacker', { iid: selectedIid });
-  }
-  const scrolls = saveScrolls();
-  render();
-  restoreScrolls(scrolls);
-}
 
-function selectTempleSpecial(iid) {
-  selectedIid = (selectedIid === iid) ? null : iid;
-  tradeIid = null;
-  const scrolls = saveScrolls();
-  render();
-  restoreScrolls(scrolls);
-}
-
-function selectTemplatSacrifice(iid) {
-  tradeIid = (tradeIid === iid) ? null : iid;
-  const scrolls = saveScrolls();
-  render();
-  restoreScrolls(scrolls);
-}
 
 function doBuy() {
   if (!selectedIid) return;
   SFX.buy();
-  send('buy', { iid: selectedIid });
+  shopSend('buy', { iid: selectedIid });
   selectedIid = null;
 }
 
 function doSell() {
   if (!selectedIid) return;
   SFX.sell();
-  send('sell', { iid: selectedIid });
+  shopSend('sell', { iid: selectedIid });
   selectedIid = null;
 }
 
@@ -762,33 +728,6 @@ function doChangeElement(el) {
   selectedIid = null;
 }
 
-function doApplyPotion() {
-  if (selectedIid === null) return;
-  SFX.potion();
-  // selectedIid is the monster's iid (works for both hand and stationed)
-  send('chest_apply_potion', { iid: selectedIid });
-  selectedIid = null;
-}
-
-function doAssignCharm() {
-  if (selectedIid === null) return;
-  SFX.charm();
-  // selectedIid could be an iid (hand) or a tilePos (stationed)
-  // Stationed tiles have pos as integer; hand iids are also integers but won't overlap with tile positions in a meaningful way
-  // The server handles both: data.iid for hand, data.tilePos for stationed
-  const handM = myHand.find(m => m.iid === selectedIid);
-  if (handM) {
-    send('chest_assign_charm', { iid: selectedIid });
-  } else {
-    send('chest_assign_charm', { tilePos: selectedIid });
-  }
-  selectedIid = null;
-}
-
-function doHealTile() {
-  SFX.heal();
-  send('heal_tile_apply', {});
-}
 
 // v0.5.69: Temple v2
 function doTempleOffer(iid) {

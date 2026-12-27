@@ -16,11 +16,10 @@
 <div id="app">
   <div id="status-bar" style="display:none">
     <svg class="sb-sigil" id="sb-sigil-svg" viewBox="0 0 30 30"></svg>
-    <div>
+    <div class="sb-who">
       <div class="sb-name" id="sb-name">—</div>
       <div class="sb-turn-info" id="sb-turn-info"></div>
     </div>
-    <div id="sb-badge"></div>
     <div class="sb-mana">
       <div class="sb-mana-val" id="sb-mana-val">0</div>
       <div class="sb-mana-lbl">Mana</div>
@@ -55,10 +54,10 @@
       <!-- v0.5.74: How to Play rewrite -->
       <div class="help-section">
         <div class="help-s-title">Your Turn</div>
-        <div class="help-row"><span class="help-icon">✦</span><span><b style="color:var(--text)">Income</b>: from round 2 you collect Mana at the start of your turn. You get 5✦, plus the Gen of each summon you have stationed, minus 1✦ upkeep for each tile you own. At 150✦ or more, your income is halved.</span></div>
-        <div class="help-row"><span class="help-icon">🛒</span><span><b style="color:var(--text)">Shop</b>: before you roll you can buy one summon, sell one from your hand, or skip. Your hand holds up to 5 summons.</span></div>
+        <div class="help-row"><span class="help-icon">✦</span><span><b style="color:var(--text)">Income</b>: from round 2 you collect Mana at the start of your turn. You get 5✦, plus the Gen of each summon you have stationed, minus 1✦ upkeep for each tile you own. At 80✦ or more, your income is halved.</span></div>
+        <div class="help-row"><span class="help-icon">🛒</span><span><b style="color:var(--text)">Shop</b>: before you roll you have two actions. Buy a summon or sell one from your hand, in any mix. Tap Roll to stop early. Your hand holds up to 5 summons.</span></div>
         <div class="help-row"><span class="help-icon">🎲</span><span><b style="color:var(--text)">Roll</b>: roll two dice, then pick one of 3 tiles to land on.</span></div>
-        <div class="help-row"><span class="help-icon">🎴</span><span><b style="color:var(--text)">Doubles</b>: if you roll doubles, you get a Wild Card at the end of your turn. There's one face-down card in each tier (Iron 5✦, Arcane 30✦, Gilded 60✦). Buy one without seeing it and turn it over, or skip.</span></div>
+        <div class="help-row"><span class="help-icon">🎴</span><span><b style="color:var(--text)">Doubles</b>: if you roll doubles, you get a Wild Card at the end of your turn. There's one face-down card in each tier (Iron 5✦, Arcane 30✦, Gilded 50✦). Buy one without seeing it and turn it over, or skip.</span></div>
       </div>
       <div class="help-section">
         <div class="help-s-title">Where You Land</div>
@@ -73,15 +72,17 @@
         <div class="help-row"><span class="help-icon">🏰</span><span><b style="color:var(--text)">Home ground</b>: a defender on a tile of its own element gets +15% ATK and DEF. A defender on a tile whose element beats it gets −15% DEF. Dual-element summons get the bonus if either type matches, and the penalty never applies to them.</span></div>
         <div class="help-row"><span class="help-icon">🔄</span><span><b style="color:var(--text)">Counter-strike</b>: if the defender survives, it strikes back right away.</span></div>
         <div class="help-row"><span class="help-icon">🏳</span><span><b style="color:var(--text)">Retreat</b>: skip the fight for up to 8✦. If you have no summons in your hand, you retreat automatically.</span></div>
+        <div class="help-row"><span class="help-icon">🔥</span><span><b style="color:var(--text)">Double Stakes</b>: in the last two rounds, all battle Mana doubles, wins and losses, and retreating costs up to 16✦. In the final round you can't retreat: land on a rival's tile with a summon in hand and you have to fight. The Crown Bounty stays at +8✦.</span></div>
+        <div class="help-row"><span class="help-icon">👑</span><span><b style="color:var(--text)">Crown Bounty</b>: from round 3, in games of 3 or more players, beating the player who wears the crown pays an extra +8✦. It counts whether you attack or defend.</span></div>
         <div class="help-row"><span class="help-icon">🤝</span><span><b style="color:var(--text)">Stalemate</b>: if both summons survive, the attacker loses 4✦ and the defender gains 4✦.</span></div>
-        <div class="help-row"><span class="help-icon">⚔️</span><span><b style="color:var(--text)">Contest</b>: if your turn starts on a tile with someone else's summon (you lost or stalemated there, or it was taken from under you), you can <b style="color:var(--text)">Contest</b> it for free: pick a summon and fight, and your turn ends after the fight. Or <b style="color:var(--text)">Skip</b> for free and play your turn as normal. Backing out of a contest costs the normal retreat.</span></div>
+        <div class="help-row"><span class="help-icon">⚔️</span><span><b style="color:var(--text)">Contest</b>: if your turn starts on a tile with someone else's summon (you lost or stalemated there, or it was taken from under you), you can <b style="color:var(--text)">Contest</b> it for free: pick a summon and fight, and your turn ends after the fight. Or <b style="color:var(--text)">Skip</b> for free and play your turn as normal. Backing out of a contest costs the normal retreat, and in the final round you can't back out.</span></div>
         <div class="help-row"><span class="help-icon">✦</span><span><b style="color:var(--text)">Mana swings</b>: if the attacker wins, the attacker gets +4✦ and the defender loses 4✦. If the attacker loses, or both summons are destroyed, the attacker loses 8✦ and the defender gets +4✦.</span></div>
       </div>
       <div class="help-section">
         <div class="help-s-title">Special Tiles</div>
         <div class="help-row"><span class="help-icon">💧</span><span><b style="color:var(--text)">Mana Well</b>: +40✦.</span></div>
         <div class="help-row"><span class="help-icon">📦</span><span><b style="color:var(--text)">Treasure Chest</b>: a random reward: heal potion (45%), Battle Charm (25%), Warp (15%) or a free summon (15%).</span></div>
-        <div class="help-row"><span class="help-icon">❤</span><span><b style="color:var(--text)">Healing Spring</b>: pay 10✦ to heal every summon you have, stationed or in your hand, by 10 HP.</span></div>
+        <div class="help-row"><span class="help-icon">❤</span><span><b style="color:var(--text)">Healing Spring</b>: pay 10✦ to heal every summon you have, stationed or in your hand, by 25 HP.</span></div>
         <div class="help-row"><span class="help-icon">⛩</span><span><b style="color:var(--text)">Temple</b>: offer a summon and pay 15✦ to get its element's Ascendant (see Temple Offerings).</span></div>
       </div>
       <div class="help-section">
@@ -107,10 +108,10 @@
         <div class="help-row"><span class="help-icon">2</span><span>Pay 15✦. Your summon is given up and the Ascendant goes into your hand.</span></div>
         <div class="help-row"><span class="help-icon">3</span><span>Rares, Support cards and Ascendants can't be offered. You can also leave for free.</span></div>
         <div class="help-p" style="margin-top:10px">Each Ascendant needs its condition met before you can deploy it:</div>
-        <div class="help-row"><span class="help-icon" style="color:var(--el-Light)">✦</span><span><b style="color:var(--el-Light)">Ardent Saint</b>: your other stationed summons heal 5 HP each turn. <i>Needs: healed 2+ summons.</i></span></div>
+        <div class="help-row"><span class="help-icon" style="color:var(--el-Light)">✦</span><span><b style="color:var(--el-Light)">Ardent Saint</b>: your other stationed summons heal 10 HP each turn. <i>Needs: healed 2+ summons.</i></span></div>
         <div class="help-row"><span class="help-icon" style="color:var(--el-Dark)">✦</span><span><b style="color:var(--el-Dark)">Succubus</b>: steals 10✦ when it wins an attack or causes a stalemate. <i>Needs: 40✦ or more.</i></span></div>
         <div class="help-row"><span class="help-icon" style="color:var(--el-Arcane)">✦</span><span><b style="color:var(--el-Arcane)">Arcane Arbiter</b>: when attacked, it scrambles one of the attacker's tiles. <i>Needs: changed 1+ tile to Arcane.</i></span></div>
-        <div class="help-row"><span class="help-icon" style="color:var(--el-Undead)">✦</span><span><b style="color:var(--el-Undead)">Demon Lord</b>: survives at 15 HP once per game. <i>Needs: 2+ of your summons destroyed in battle.</i></span></div>
+        <div class="help-row"><span class="help-icon" style="color:var(--el-Undead)">✦</span><span><b style="color:var(--el-Undead)">Demon Lord</b>: survives at 30 HP once per game. <i>Needs: 2+ of your summons destroyed in battle.</i></span></div>
         <div class="help-row"><span class="help-icon" style="color:var(--el-Beast)">✦</span><span><b style="color:var(--el-Beast)">Red Dragon</b>: each enemy summon next to it costs its owner 5✦ every turn. <i>Needs: 3+ summons stationed.</i></span></div>
         <div class="help-row"><span class="help-icon" style="color:var(--el-Nature)">✦</span><span><b style="color:var(--el-Nature)">World Tree</b>: +1 Gen for each Nature tile and Nature summon you have. <i>Needs: own 2+ Nature tiles.</i></span></div>
       </div>
@@ -146,4 +147,5 @@
 <script src="/js/player-desktop-tour.js?v=0.5.99"></script>  <!-- v0.5.96: Desktop Mode tour + first-turn hint -->
 <script src="/js/player-setup-tour.js?v=0.6.01"></script>  <!-- v0.5.99: Setup hints (v0.6.00–v0.6.01: ring and hand steps dim the rest) -->
 <script src="/js/player-errors.js?v=0.6.30"></script>
+<script src="/js/perf-log.js?v=1.0"></script>  <!-- frame rate, sound and device lines for the game log -->
 <script src="/js/player-stallwatch.js?v=0.5.71"></script>

@@ -38,6 +38,7 @@ function getEffectiveStats(monster, tilePos, ownerIdx) {
 
   let atkBonus = 0, defBonus = 0, genBonus = 0;
   let auraAtk = 0, auraDef = 0;   // v1.0.178: the ±5 auras, scaled separately in v3 (×0.2)
+  let v3Atk = 0, v3Def = 0;       // v1.0.264: bonuses already in v3 units (ABILITY table)
   let tilesOwned = 0, arcaneCount = 0, darkCount = 0, otherBeastCount = 0;
 
   for (const tile of G.board) {
@@ -57,22 +58,22 @@ function getEffectiveStats(monster, tilePos, ownerIdx) {
     // Adjacent auras
     if (tile.pos === left || tile.pos === right) {
       if (friendly && !isSelfTile) {
-        if (mi.id === 'dawnguard')      auraDef += 5;  // Guardian Shield
-        if (mi.id === 'sunfire_herald') auraAtk += 5;  // Radiant Aura
+        if (mi.id === 'dawnguard')      v3Def += ABILITY.dawnguardDef;  // Guardian Shield
+        if (mi.id === 'sunfire_herald') v3Atk += ABILITY.sunfireAtk;    // Radiant Aura
       }
-      if (!friendly && mi.id === 'umbral_stalker') auraDef -= 5; // Shadow Veil
+      if (!friendly && mi.id === 'umbral_stalker') v3Def -= ABILITY.umbralDef; // Shadow Veil
     }
 
     // Board-wide friendly auras (never from self)
     if (friendly && !isSelfTile) {
-      if (isNature && mi.id === 'briar_sprite') auraAtk += 5;
-      if (isNature && mi.id === 'grove_warden') auraDef += 5;
+      if (isNature && mi.id === 'briar_sprite') v3Atk += ABILITY.briarAtk;
+      if (isNature && mi.id === 'grove_warden') v3Def += ABILITY.groveDef;
       if (mi.id === 'mana_weaver') genBonus += 1;
-      if (mi.id === 'luminar_operative' && onLightArcane)  { atkBonus += 2; defBonus += 2; } // Luminary Field
-      if (mi.id === 'hex_stalker'      && onUndeadBeast)  { atkBonus += 2; defBonus += 2; } // Hex Dominion
-      if (mi.id === 'verdant_sorcerer' && onArcaneNature) { atkBonus += 2; defBonus += 2; } // Verdant Surge
-      if (mi.id === 'vine_stalker' && mi.abilityData && mi.abilityData.vineAuraActive) atkBonus += 3;
-      if (mi.id === 'moss_golem'   && mi.abilityData && mi.abilityData.mossAuraActive) auraDef += 5;
+      if (mi.id === 'luminar_operative' && onLightArcane)  { v3Atk += ABILITY.rareField; v3Def += ABILITY.rareField; } // Luminary Field
+      if (mi.id === 'hex_stalker'      && onUndeadBeast)  { v3Atk += ABILITY.rareField; v3Def += ABILITY.rareField; } // Hex Dominion
+      if (mi.id === 'verdant_sorcerer' && onArcaneNature) { v3Atk += ABILITY.rareField; v3Def += ABILITY.rareField; } // Verdant Surge
+      if (mi.id === 'vine_stalker' && mi.abilityData && mi.abilityData.vineAuraActive) v3Atk += ABILITY.vineAtk;
+      if (mi.id === 'moss_golem'   && mi.abilityData && mi.abilityData.mossAuraActive) v3Def += ABILITY.mossDef;
     }
   }
 
@@ -82,19 +83,19 @@ function getEffectiveStats(monster, tilePos, ownerIdx) {
     switch (monster.id) {
       case 'void_reaper':     atkBonus += ad.voidHungerBonus || 0; break;
       case 'sorcerer':        atkBonus += ad.sorcererAtkBonus || 0; break;
-      case 'runic_duelist':   atkBonus += arcaneCount; break;
-      case 'cursed_revenant': defBonus += (ad.cursedRevenantSurvivals || 0) * 2; break;
-      case 'shadow_paladin':  atkBonus += darkCount; break;
+      case 'runic_duelist':   v3Atk += arcaneCount * ABILITY.arcanePact; break;
+      case 'cursed_revenant': v3Def += (ad.cursedRevenantSurvivals || 0) * ABILITY.revenantPerSurvival; break;
+      case 'shadow_paladin':  v3Atk += darkCount * ABILITY.darkPact; break;
       case 'razorclaw':       atkBonus += tilesOwned + (ad.apexPredatorBattleWins || 0); break;
       case 'feral_striker':   atkBonus += tilesOwned * 2; break;
-      case 'stoneback':       defBonus += tilesOwned * 2; break;
-      case 'pack_hunter':     atkBonus += otherBeastCount * 3; break;
-      case 'ancient_oak':     atkBonus += ad.oakOvergrowthAtk || 0; defBonus += ad.oakOvergrowthDef || 0; break;
+      case 'stoneback':       v3Def += tilesOwned * ABILITY.stonebackPerTile; break;
+      case 'pack_hunter':     v3Atk += otherBeastCount * ABILITY.packPerBeast; break;
+      case 'ancient_oak':     { const g = Math.round((ad.oakOvergrowthAtk || 0) / 3); v3Atk += g * ABILITY.oakAtk; v3Def += g * ABILITY.oakDef; } break;   // stored +3 per growth
     }
   }
 
   // v1.0.178: flat bonuses on the 1–10 scale (±5 auras → ±1, stacks / Rare auras → ×0.25) · v1.0.259: v1 branch removed
-  const a = atkBonus * V3_STACK_SCALE + auraAtk * V3_AURA_SCALE, d = defBonus * V3_STACK_SCALE + auraDef * V3_AURA_SCALE;
+  const a = atkBonus * V3_STACK_SCALE + auraAtk * V3_AURA_SCALE + v3Atk, d = defBonus * V3_STACK_SCALE + auraDef * V3_AURA_SCALE + v3Def;
   return {
     atk: Math.max(monster.atk > 0 ? 0.5 : 0, +(monster.atk + a).toFixed(2)),
     def: Math.max(0.5, +(monster.def + d).toFixed(2)),
@@ -153,7 +154,7 @@ function processTurnStartEffects(playerIdx) {
   for (const [mi, where] of _cursed) {
     if (!mi || !mi.abilityData) continue;
     if (mi.abilityData.shadeWalkerCurse > 0) {
-      const loss = mi.abilityData.shadeWalkerCurseAmt || 10;
+      const loss = mi.abilityData.shadeWalkerCurseAmt || ABILITY.cursedTouch;
       mi.hp = Math.max(1, mi.hp - loss); // can't kill via Shade Walker DoT
       mi.abilityData.shadeWalkerCurse--;
       log(`🌑 Shade Walker curse: ${mi.name} (${where}) takes ${loss} HP (${mi.abilityData.shadeWalkerCurse} turns left)`);
@@ -175,18 +176,18 @@ function processTurnStartEffects(playerIdx) {
 
       if (mi.id === 'vine_stalker' && !mi.abilityData.vineAuraActive && turns >= 5) {
         mi.abilityData.vineAuraActive = true;
-        log(`🌿 Vine Stalker awakens! +0.75 ATK aura active for ${p.name}'s friendly stationed summons`);
+        log(`🌿 Vine Stalker awakens! +${ABILITY.vineAtk} ATK aura active for ${p.name}'s friendly stationed summons`);
       }
       if (mi.id === 'moss_golem' && !mi.abilityData.mossAuraActive && turns >= 5) {
         mi.abilityData.mossAuraActive = true;
-        log(`🪨 Moss Golem awakens! +1 DEF aura active for ${p.name}'s friendly stationed summons`);
+        log(`🪨 Moss Golem awakens! +${ABILITY.mossDef} DEF aura active for ${p.name}'s friendly stationed summons`);
       }
       // Ancient Oak — Overgrowth: every 3 turns stationed without being attacked, +3 ATK/+3 DEF permanently
       // stationedTurns resets on attack (handled in resolveBattle when ancient_oak is defender)
       if (mi.id === 'ancient_oak' && turns > 0 && turns % 3 === 0) {
         mi.abilityData.oakOvergrowthAtk = (mi.abilityData.oakOvergrowthAtk || 0) + 3;
         mi.abilityData.oakOvergrowthDef = (mi.abilityData.oakOvergrowthDef || 0) + 3;
-        log(`🌳 Overgrowth: Ancient Oak grows! +0.75 ATK +0.75 DEF permanently (turns: ${turns}, total: +${(mi.abilityData.oakOvergrowthAtk * 0.25)}/+${(mi.abilityData.oakOvergrowthDef * 0.25)})`);
+        { const g = Math.round(mi.abilityData.oakOvergrowthAtk / 3); log(`🌳 Overgrowth: Ancient Oak grows! +${ABILITY.oakAtk} ATK +${ABILITY.oakDef} DEF permanently (turns: ${turns}, total: +${g * ABILITY.oakAtk}/+${g * ABILITY.oakDef})`); }
       }
     }
 
@@ -323,16 +324,16 @@ function collectPassiveIncome(playerIdx) {
   // Mana Refinery passive — +1✦ per friendly stationed summon if player has ≥1 Refinery stationed
   const friendlySummonCount = G.board.filter(t => t.ownerId === playerIdx && t.summonInstance).length;
   const manaRefineryCount = G.board.filter(t => t.ownerId === playerIdx && t.summonInstance && t.summonInstance.id === 'mana_refinery').length;
-  const manaRefineryBonus = manaRefineryCount > 0 ? friendlySummonCount : 0;
+  const manaRefineryBonus = manaRefineryCount * ABILITY.refineryPerCopy * friendlySummonCount;   // v1.0.266: stacks per copy
   if (manaRefineryBonus > 0) {
     earned += manaRefineryBonus;
-    log(`🏭 Mana Refinery: ${p.name} earns +${manaRefineryBonus}✦ (${friendlySummonCount} stationed summons × 1✦)`);
+    log(`🏭 Mana Refinery: ${p.name} earns +${manaRefineryBonus}✦ (${friendlySummonCount} stationed summons × ${manaRefineryCount * ABILITY.refineryPerCopy}✦)`);
   }
 
   // Field Medic passive — +2 HP/round to all stationed summons per copy (stacks)
   const fieldMedicCount = G.board.filter(t => t.ownerId === playerIdx && t.summonInstance && t.summonInstance.id === 'field_medic').length;
   if (fieldMedicCount > 0) {
-    const healPerSummon = fieldMedicCount * 5;
+    const healPerSummon = fieldMedicCount * ABILITY.fieldMedic;
     for (const tile of G.board) {
       if (tile.ownerId !== playerIdx || !tile.summonInstance) continue;
       if (tile.summonInstance.id === 'field_medic') continue; // field medics don't heal themselves
@@ -420,11 +421,12 @@ function collectPassiveIncome(playerIdx) {
   if (p.wcEffects.windfall) { earned = earned * 3; p.wcEffects.windfall = false; log(`🃏 Windfall! ${p.name}'s income tripled`); }
   if (p.wcEffects.jinx)    { const _before = earned; earned = Math.floor(earned * 0.5); p.wcEffects.jinx = false; log(`🃏 Jinx! ${p.name}'s income halved`); _wcTrigger('jinx', p, { before: _before, after: earned }); }   // v1.0.132
 
-  const MANA_SOFT_CAP = 150;
+  const MANA_SOFT_CAP = 80;   // v1.0.276: was 150 (with the two Shop actions, against Mana hoarding)
   const softCapped = p.mana - ownedTileCount >= MANA_SOFT_CAP;   // v1.0.229: upkeep now comes after income; judge the cap as before (after upkeep)
   const _wcDelta = earned - _preWc, _preCap = earned;
   if (softCapped) {
     earned = Math.max(5, Math.floor(earned * 0.5)); // still earn baseline but halved above cap
+    if (earned < _preCap) log(`⚠️ ${p.name} started the turn over the ${MANA_SOFT_CAP}✦ soft cap — income halved`);   // v1.0.280: only when it really was (the old line showed on the turn you passed 80✦, with full income)
   }
   p.mana += earned;
   if (ownedTileCount > 0) {   // v1.0.229: full upkeep, out of this turn's income
@@ -433,9 +435,6 @@ function collectPassiveIncome(playerIdx) {
     log(`🏗️ ${p.name} pays ${upkeep}✦ upkeep for ${ownedTileCount} tile${ownedTileCount > 1 ? 's' : ''}`);
   }
   if (p.totalManaEarned != null) p.totalManaEarned += earned;   // v1.0.144: income counts toward Earned
-  if (p.mana > MANA_SOFT_CAP && p.mana - earned < MANA_SOFT_CAP) {
-    log(`⚠️ ${p.name} is over the ${MANA_SOFT_CAP}✦ soft cap — income reduced`);
-  }
   log(`✦ ${p.name} earns ${earned} Mana (now ${p.mana})`);
 
   // v1.0.164: one breakdown both screens show line for line. Sum of lines = income (the Mana change from this income step).
@@ -507,17 +506,17 @@ function collectPassiveIncome(playerIdx) {
     // HP bonuses
     tileSynergyCount,
     monoHealCount,
-    medicHeal: fieldMedicCount > 0 ? fieldMedicCount * 5 : 0,
+    medicHeal: fieldMedicCount > 0 ? fieldMedicCount * ABILITY.fieldMedic : 0,
     auraHeal: ardentSaintCount > 0 ? ardentSaintCount * 10 : 0,
     weaponSmithCount,
     forgeCount,
     activePassives: (() => {
       const ap = [];
       if (ardentSaintCount > 0) ap.push({ id:'ardent_saint', label:`Ardent Saint ×${ardentSaintCount}`, desc:`Aura of Renewal: +${ardentSaintCount * 10} HP/turn to all friendly summons` });
-      if (fieldMedicCount > 0) ap.push({ id:'field_medic', label:`Field Medic ×${fieldMedicCount}`, desc:`+${fieldMedicCount * 5} HP/turn to all friendly summons` });
-      if (manaRefineryCount > 0) ap.push({ id:'mana_refinery', label:`Mana Refinery ×${manaRefineryCount}`, desc:`+${manaRefineryBonus}✦ bonus income (1✦ per stationed summon)` });
-      if (weaponSmithCount > 0) ap.push({ id:'weapon_smith', label:`Weapon Smith ×${weaponSmithCount}`, desc:`+${weaponSmithCount * 1} ATK to your attacking summon (copies in hand)` });
-      if (forgeCount > 0) ap.push({ id:'forge', label:`Forge ×${forgeCount}`, desc:`+${forgeCount * 1} DEF to all stationed summons` });
+      if (fieldMedicCount > 0) ap.push({ id:'field_medic', label:`Field Medic ×${fieldMedicCount}`, desc:`+${fieldMedicCount * ABILITY.fieldMedic} HP/turn to all friendly summons` });
+      if (manaRefineryCount > 0) ap.push({ id:'mana_refinery', label:`Mana Refinery ×${manaRefineryCount}`, desc:`+${manaRefineryBonus}✦ bonus income (${manaRefineryCount * ABILITY.refineryPerCopy}✦ per stationed summon)` });
+      if (weaponSmithCount > 0) ap.push({ id:'weapon_smith', label:`Weapon Smith ×${weaponSmithCount}`, desc:`+${weaponSmithCount * ABILITY.weaponSmith} ATK to your attacking summon (copies in hand)` });
+      if (forgeCount > 0) ap.push({ id:'forge', label:`Forge ×${forgeCount}`, desc:`+${forgeCount * ABILITY.forge} DEF to all stationed summons` });
       return ap;
     })(),
     // Wild card state

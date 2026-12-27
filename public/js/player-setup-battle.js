@@ -223,17 +223,6 @@ function renderSetupWaiting() {
 
   // v0.5.11: ring follows the newest claim during setup until the viewer browses
   { const t = _ringFollowTarget(true); if (_ringFollow && t != null) _setupCarouselIdx = t; }
-  const claimed = G.board.filter(t => t.ownerId !== null && t.ownerId !== undefined && t.summon);
-  const tileRows = claimed.map(t => {
-    const owner = G.players.find(p => p.idx === t.ownerId);
-    const elCol = TYPE_COLOR[t.element] || 'var(--text)';
-    return `<div class="wc-claimed-row">
-      <span class="wc-claimed-tile">Tile ${t.pos}</span>
-      <span style="color:${elCol};font-size:11px;font-weight:600">${t.element}</span>
-      <span style="font-size:11px;color:var(--text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${t.summon.name}</span>
-      <span class="wc-claimed-owner" style="color:${owner?.color||'var(--text-mute)'}">${owner?.name||'?'}</span>
-    </div>`;
-  }).join('') || '<div style="color:var(--text-mute);font-size:12px;text-align:center;padding:12px 0;">No tiles claimed yet</div>';
 
   document.getElementById('main-content').innerHTML = `
     <div class="wc-wrap">
@@ -245,61 +234,10 @@ function renderSetupWaiting() {
   attachBoardRing();
 }
 
-function moveSetupCarousel(dir) {
-  _setupCarouselIdx = (_setupCarouselIdx + dir + G.board.length) % G.board.length;
-  renderSetupWaiting();
-}
-
-// Lightweight update for setup tile preview — avoids re-rendering the whole
-// screen (which would destroy the input and lose focus mid-keystroke).
-function updateSetupTilePreview() {
-  const tileNum = parseInt(setupTileStr, 10);
-  const tileValid = !isNaN(tileNum) && tileNum >= 0 && tileNum <= 27;
-  const tile = tileValid ? G.board[tileNum] : null;
-  const tileIsElemental = tile && tile.kind === 'element';
-  const tileIsFree = tileIsElemental && (tile.ownerId === null || tile.ownerId === undefined);
-  const canClaim = selectedIid && tileIsFree;
-
-  let html = '';
-  if (tileValid && tile) {
-    if (!tileIsElemental) {
-      html = `<div class="setup-tile-msg error">⚠ Tile ${tileNum} is a special tile — pick an elemental tile (not chest, temple, heal, or start).</div>`;
-    } else if (!tileIsFree) {
-      const owner = G.players.find(p => p.idx === tile.ownerId);
-      html = `<div class="setup-tile-msg error">⚠ Tile ${tileNum} is already claimed${owner ? ' by ' + owner.name : ''}.</div>`;
-    } else {
-      html = `<div class="setup-tile-msg ok">✓ Tile ${tileNum} · <span style="color:${TYPE_COLOR[tile.element]||'var(--text)'}">${tile.element}</span></div>`;
-    }
-  }
-
-  const previewEl = document.getElementById('setup-tile-preview');
-  if (previewEl) previewEl.innerHTML = html;
-
-  const ab = document.getElementById('action-bar');
-  if (ab && ab.classList.contains('visible')) {
-    const setupHint2 = !canClaim ? `<div class="action-hint">${!selectedIid ? '↑ Pick a summon above first' : !tileValid ? '↑ Enter a tile number (0–27)' : !tileIsElemental ? 'That tile is special — pick an elemental tile' : 'That tile is already claimed'}</div>` : '';
-    ab.innerHTML = `${setupHint2}
-      <button class="action-btn secondary" onclick="doSetupPass()">Pass</button>
-      <button class="action-btn primary" onclick="doSetupClaim()" ${canClaim ? '' : 'disabled style="opacity:.4"'}>Claim Free ✦0</button>`;
-  }
-}
-
-function doSetupClaim() {
-  if (!selectedIid) return;
-  // Read fresh from DOM in case oninput fired but setupTileStr is somehow stale
-  const inputEl = document.getElementById('setup-tile-input');
-  if (inputEl) setupTileStr = inputEl.value.trim();
-  const tileNum = parseInt(setupTileStr, 10);
-  if (isNaN(tileNum) || tileNum < 0 || tileNum > 27) return;
-  send('setup_claim', { iid: selectedIid, tilePos: tileNum });
-  selectedIid = null;
-  setupTileStr = '';
-}
 
 function doSetupPass() {
   send('setup_pass');
   selectedIid = null;
-  setupTileStr = '';
 }
 
 const _fk = (tag) => tag + ':' + G.round + ':' + G.turnCount + ':' + G.currentPlayer;   // v0.6.04: compact fan focus key per visit
@@ -429,12 +367,19 @@ function openBattleDetail(i) {
 // TEMPLE v2 (v0.5.69): offer a summon → its element's Ascendant. Rares, Support and Ascendants can't be offered.
 function _templeCanOffer(m) { return !!(m && m.type && !m.isSpecial && m.rarity !== 'rare' && m.rarity !== 'support' && G.pendingTemple && G.pendingTemple.ascendants && G.pendingTemple.ascendants[m.type]); }
 function _templeOfferable() { return myHand.filter(_templeCanOffer); }
+// v0.6.46: one of each Ascendant — a claimed one is still shown, greyed with "Claimed", and can't be offered
+function _templeClaimed(m) { const a = m && G.pendingTemple && G.pendingTemple.ascendants && G.pendingTemple.ascendants[m.type]; return !!(a && a.taken); }
 function _templeSlide(m) {
   const asc = G.pendingTemple.ascendants[m.type];
   const me = G.players[myIdx], cost = G.pendingTemple.cost, left = me.mana - cost;
   const cond = asc.canUse
     ? `<div class="tp-cond ok">✅ Unlocked: ${asc.conditionDesc || 'ready to use'}</div>`
     : `<div class="tp-cond no">❌ Not yet: ${asc.conditionDesc}. You can still take it; it stays locked until then.</div>`;
+  if (_templeClaimed(m)) return `<div class="tp-slide">
+    <div class="tp-q">${asc.name} is claimed</div>
+    <div class="tp-trade"><div class="tp-give">${renderCard(m, {size:'full'})}</div><div class="tp-arrow">➜</div><div class="tp-get" style="position:relative">${renderCard(asc, {size:'full', dim:true})}<span class="sf-badge short" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:14px">Claimed</span></div></div>
+    <div class="tp-info">The Temple holds one of each Ascendant. It comes back if ${asc.name} is destroyed.</div>
+  </div>`;
   const tally = !canSpend(cost)
     ? `<div class="tp-tally bad"><span>${me.mana}✦</span><span class="op">−</span><span class="c">${cost}✦</span><span class="op">=</span><span>short ${shortBy(cost)}✦</span></div>`
     : `<div class="tp-tally"><span>${me.mana}✦</span><span class="op">−</span><span class="c">${cost}✦</span><span class="op">=</span><span>${left}✦</span></div>`;
@@ -449,6 +394,7 @@ function _templeAction(m) {
   const me = G.players[myIdx], cost = G.pendingTemple.cost;
   const label = `Offer · ${cost} ✦`;
   const alt = { label:'Leave Temple', run: () => doTempleLeave() };
+  if (_templeClaimed(m)) return { label:'Claimed', kind:'gold', disabled:true, reason:'This Ascendant is already claimed', alt };
   if (!canSpend(cost)) return { label, kind:'gold', disabled:true, reason:`Need ${shortBy(cost)} more ✦ (keep 1✦ · you have ${me.mana})`, alt };
   return { label, kind:'gold', alt, run: (mm) => doTempleOffer(mm.iid) };
 }
@@ -539,7 +485,7 @@ let _battleMusicKey = null; // tracks which battle we played music for (prevent 
     const done = () => { _battleAudio.pause(); _battleAudio.currentTime = 0; _battleAudio.muted = false; };
     if (p && p.then) p.then(done).catch(() => { _battleAudio.muted = false; }); else done();
   };
-  document.addEventListener('pointerdown', prime, { once: true, capture: true });
+  document.addEventListener('click', prime, { once: true, capture: true });
 })();
 
 function _tryPlayBattleMusic() {
@@ -561,39 +507,24 @@ function _stopBattleMusic() {
   const startVol = _battleAudio.volume;
   const step = 50; // ms per tick
   const ticks = 1200 / step;
-  const decrement = startVol / ticks;
+  let n = 0;   // v0.6.59: count the ticks. iPad / iPhone ignore a page's volume, so waiting for it to reach 0 never ended
   const fade = setInterval(() => {
     if (_battleAudio.paused) { clearInterval(fade); return; }
-    const next = _battleAudio.volume - decrement;
-    if (next <= 0) {
+    if (++n >= ticks) {
       _battleAudio.volume = 0;
       _battleAudio.pause();
       _battleAudio.currentTime = 0;
       _battleAudio.volume = startVol; // restore for next play
       clearInterval(fade);
     } else {
-      _battleAudio.volume = next;
+      _battleAudio.volume = startVol * (1 - n / ticks);
     }
   }, step);
 }
 
 // ─── Lottie hit animation helpers (battle clash, player view) ────────────────
 
-function playCardHitAnim(cardEl, animFile) {
-  if (!cardEl || !animFile || typeof lottie === 'undefined') return;
-  const container = document.createElement('div');
-  container.style.cssText = 'position:absolute;width:260px;height:260px;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:30;filter:brightness(0) invert(1);';
-  cardEl.style.position = 'relative';
-  cardEl.appendChild(container);
-  const anim = lottie.loadAnimation({
-    container,
-    renderer: 'svg',
-    loop: false,
-    autoplay: true,
-    path: `/animations/${animFile}.json`
-  });
-  anim.addEventListener('complete', () => { anim.destroy(); container.remove(); });
-}
+function playCardHitAnim(cardEl, animFile, o) { drawHit(cardEl, animFile, 260, o); }   // v0.6.61: drawHit is shared with the board (common.js)
 
 let _battleAnimLbId = null;
 // v0.6.23: battle cards play their loops (user: "a fun spot to see the animations"). Runs after the caller has drawn.
@@ -617,21 +548,21 @@ function renderBattleResult() {
     const doneAt = _RV.done ? (_rvWatchDone[_RV.seq] || (_rvWatchDone[_RV.seq] = Date.now())) : 0;
     if (!doneAt || Date.now() - doneAt < 2500) {
       clearTimeout(_rvWatchTimer); _rvWatchTimer = setTimeout(() => { try { if (G && G.phase === 'resolve:battle_result') renderBattleResult(); } catch (e) {} }, 400);
-      const k = 'w' + _RV.seq + '|' + (_RV.shown || 0);
+      // v0.6.65: built once per fight; between strikes only the "Round N" line changes (rebuilding made both cards fade out and in)
       const mc0 = document.getElementById('main-content');
-      if (mc0 && mc0.dataset.rvw === k) return;
+      const rnTxt = _RV.done ? 'Final strike' : 'Round ' + Math.min((_RV.shown || 0) + 1, _RV.rounds || 1);
+      const hold = mc0 && mc0.querySelector(':scope > .rv-hold');
+      if (hold && hold.dataset.k === 'w' + _RV.seq) { const r = hold.querySelector('.rv-rn'); if (r && r.textContent !== rnTxt) r.textContent = rnTxt; return; }
       const aP = G.players[lb.attackerIdx], dP = lb.defOwnerIdx != null ? G.players.find(p => p.idx === lb.defOwnerIdx) : null;
       const aH = lb.attHpBefore != null ? lb.attHpBefore : lb.attM.hp, dH = lb.defHpBefore != null ? lb.defHpBefore : lb.defM.hp;
-      const rn = Math.min((_RV.shown || 0) + 1, _RV.rounds || 1);
-      mc0.dataset.rvw = k;
       mc0.innerHTML = `
-    <div class="p-clash-wrap">
+    <div class="p-clash-wrap rv-hold" data-k="w${_RV.seq}">
       <div style="font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--text-mute);font-family:'Cinzel',serif;">⚔ Battle</div>
       <div class="p-clash-arena">
         <div class="p-clash-side left"><div class="p-clash-label">Attacker</div><div class="p-clash-name" style="color:${aP?.color||'var(--text)'}">${aP?.name||'?'}</div>
           <div class="p-clash-hit">${renderCard({...lb.attM, hp:aH},{size:'full',showCost:false})}</div></div>
         <div class="p-clash-mid"><div class="p-clash-vs">VS</div>
-          <div style="font:600 11px Inter,sans-serif;color:var(--text-mute);text-align:center;margin-top:8px;line-height:1.4">${_RV.done ? 'Final strike' : 'Round ' + rn}<br>watch the board</div></div>
+          <div style="font:600 11px Inter,sans-serif;color:var(--text-mute);text-align:center;margin-top:8px;line-height:1.4"><span class="rv-rn">${rnTxt}</span><br>watch the board</div></div>
         <div class="p-clash-side right"><div class="p-clash-label">Defender</div><div class="p-clash-name" style="color:${dP?.color||'var(--text-dim)'}">${dP?.name||'?'}</div>
           <div class="p-clash-hit">${renderCard({...lb.defM, hp:dH},{size:'full',showCost:false})}</div></div>
       </div>
@@ -639,7 +570,6 @@ function renderBattleResult() {
       return;
     }
   }
-  { const mc0 = document.getElementById('main-content'); if (mc0) delete mc0.dataset.rvw; }
 
   // Guard: don't reset the animation if the same battle is already playing or dismissed
   const lbId = `${lb.attackerIdx}-${lb.defOwnerIdx}-${lb.outcome}-${lb.atkDmg}-${lb.defDmg}`;
@@ -667,8 +597,10 @@ function renderBattleResult() {
   // Phase 1: always show the clash animation for everyone
   const outcomeLabel = { attacker_wins:'Victory!', defender_wins:'Defender wins!', mutual:'Mutual!', stalemate:'Stalemate' }[lb.outcome] || lb.outcome;
   const outcomeColor = { attacker_wins:'#5dc97d', defender_wins:'#7f92e8', mutual:'#e0b050', stalemate:'#9184d9' }[lb.outcome] || 'var(--gold-glow)';
+  // v0.6.65: a watcher already has both cards on screen — carry them over, so the result follows without a fade or an art reload
+  const _held = _RV ? [...document.querySelectorAll(`#main-content > .rv-hold[data-k="w${_RV.seq}"] .p-clash-hit`)].map(h => [...h.children]) : [];
   document.getElementById('main-content').innerHTML = `
-    <div class="p-clash-wrap">
+    <div class="p-clash-wrap${_held.length === 2 ? ' no-in' : ''}">
       <div style="font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--text-mute);font-family:'Cinzel',serif;">⚔ Battle Result</div>
       <div class="p-clash-arena">
         <div class="p-clash-side left">
@@ -692,6 +624,8 @@ function renderBattleResult() {
         </div>
       </div>
     </div>`;
+
+  if (_held.length === 2) document.querySelectorAll('#main-content .p-clash-hit').forEach((h, i) => h.replaceChildren(..._held[i]));
 
   // ── v0.5.51: strike sequence — attacker hits → defender HP drains → counter → attacker HP drains → outcome ──
   // (Stormtalon defending strikes first.) Each strike: projectile, Lottie hit, shake, damage pop, HP tween.
@@ -724,7 +658,7 @@ function renderBattleResult() {
       const el = sideEl(target); if (!el || !el.isConnected) return;
       const hit = el.querySelector('.p-clash-hit');
       const anim = typeof lottie !== 'undefined' ? getHitAnim(by === 'att' ? lb.attM : lb.defM) : null;
-      if (hit) { if (anim && dmg > 0) playCardHitAnim(hit, anim); hit.classList.remove('go'); void hit.offsetWidth; hit.classList.add('go'); }
+      if (hit) { if (anim && dmg > 0) playCardHitAnim(hit, anim, { m: by === 'att' ? lb.attM : lb.defM, dir: by === 'att' ? 1 : -1, dmg, over: lb.overkill && lb.overkill[by], shield: strikeShield(lb, by === 'att' ? 'def' : 'att') }); hit.classList.remove('go'); void hit.offsetWidth; hit.classList.add('go'); }
       const pop = el.querySelector('.p-clash-dmg'); if (pop) pop.classList.add('go');
       if (by === 'att') tweenHp('right', lb.defM, _defHp0, lb.defM.hp);
       else              tweenHp('left',  lb.attM, _attHp0, lb.attM.hp);
@@ -756,10 +690,6 @@ function _battleFormulaLine(rec, mySide) {
   const after = rec.dmg !== c.dmg ? ` <span style="color:var(--text-mute)">→ ${rec.dmg}</span>` : '';
   const mine = v => `<span style="color:#fff;font-size:18px;font-weight:800">${v}</span>`;   // v0.6.37: the number my die made — white, bigger
   return `<div style="font:600 14px Inter,sans-serif;color:${col};white-space:nowrap">${rec.flurry ? 'Flurry · ' : ''}50 × ${given ? mine(c.atk) : c.atk} ÷ ${given ? c.def : mine(c.def)} = ${c.dmg}${after} <span style="font-weight:700">Dmg ${given ? 'Given' : 'Taken'}</span></div>`;
-}
-function _battleFormulaLines(lb, mySide) {
-  const st = lb && Array.isArray(lb.strikes) ? lb.strikes.filter(r => r && r.calc) : [];
-  return st.length ? `<div style="display:flex;flex-direction:column;align-items:center;gap:4px">${st.map(r => _battleFormulaLine(r, mySide)).join('')}</div>` : '';
 }
 
 function _renderPersonalBattleResult(lb, isAttacker) {
@@ -794,7 +724,10 @@ function _renderPersonalBattleResult(lb, isAttacker) {
   const mySide = isAttacker ? 'att' : 'def';
   const myFx = (Array.isArray(lb.effects) ? lb.effects : []).filter(e => e.side === mySide);
   const fxHtml = myFx.length ? `<div class="bfx-list"><div class="bfx-list-title">Abilities triggered</div>${myFx.map(battleFxRow).join('')}</div>` : '';
-  const myManaDelta   = isAttacker ? (lb.attManaDelta ?? null) : (lb.defManaDelta ?? null);
+  const _cb = lb.bounty && lb.bounty.idx === myIdx ? lb.bounty : null;   // v0.6.57: Crown Bounty, counted into the Mana on the outcome line
+  const _mana0 = isAttacker ? (lb.attManaDelta ?? null) : (lb.defManaDelta ?? null);
+  const myManaDelta = _mana0 == null ? null : _mana0 + (_cb ? _cb.mana : 0);
+  const cbHtml = _cb ? `<div class="crown-bounty" style="font:700 14px Inter,sans-serif;color:#ffd77a;margin-top:-8px">${_CROWN_I} Crown Bounty: +${_cb.mana}✦ included</div>` : '';
   const manaLine = myManaDelta == null ? '' : (() => {
     const sign = myManaDelta >= 0 ? '+' : '';
     const col  = myManaDelta > 0 ? '#5dc97d' : myManaDelta < 0 ? '#e05252' : 'var(--text-mute)';
@@ -810,6 +743,7 @@ function _renderPersonalBattleResult(lb, isAttacker) {
       <div style="display:flex;flex-direction:column;align-items:center;padding:18px 16px;gap:14px;text-align:center">
         <div style="font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--text-mute);font-family:'Cinzel',serif;">⚔ Battle Result</div>
         <div style="display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap"><span style="font-size:26px;font-family:'Cinzel',serif;font-weight:700;color:${cfg.accent}">${cfg.headline}</span>${manaLine}</div>
+        ${cbHtml}
         <div style="display:flex;gap:12px;align-items:flex-start;justify-content:center;width:100%">
           <div style="display:flex;flex-direction:column;align-items:center;gap:5px">
             <div style="font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-mute)">You</div>
@@ -851,7 +785,23 @@ function dismissBattleResult() {
 }
 
 // ─── BATTLE ──────────────────────────────────────────────────────────────────
+// v0.6.58: Double Stakes (server v1.0.279) — battle Mana ×2 in the last two rounds, no retreat in the final one
+function _stk() { return (G && G.stakes) || { mult: 1, retreat: 8, noRetreat: false }; }
+function _stakesLine(canFight) {
+  const s = _stk(); if (s.mult < 2) return '';
+  const me = G.players[myIdx], safe = !!(me && me.wcEffects && me.wcEffects.phoenix), risk = canFight && me && me.mana <= 8 * s.mult && !safe;
+  return `<div class="stakes-line" style="font:700 13px/1.45 Inter,sans-serif;color:#ff9a5c;margin-top:4px">Double Stakes: win +${4 * s.mult}✦, lose −${8 * s.mult}✦${risk ? `<br><span style="color:#ff6b6b">You have ${me.mana}✦. Losing gets you Sanctioned.</span>` : ''}</div>`;
+}
+// v0.6.57: Crown Bounty (server v1.0.278) — is the owner of this tile the leader, and is the bounty running?
+const _CROWN_I = '<i style="display:inline-block;width:1.15em;height:1.15em;vertical-align:-.2em;background:currentColor;-webkit-mask:url(/img/icons/Crown.svg) center/contain no-repeat;mask:url(/img/icons/Crown.svg) center/contain no-repeat"></i>';
+function _crownBountyOn(tile) { return !!(G.crownBounty && tile && tile.ownerId != null && tile.ownerId === G.crownIdx && tile.ownerId !== myIdx); }
 function renderBattle() {
+  // v0.6.65: after Attack, leave the picker as it is until the fight opens and only swap the buttons (it used to be rebuilt)
+  if (_attackPending && Date.now() - _attackPending < 4000 && document.querySelector('#main-content > .hf-battle')) {
+    updateStatusBar(true);
+    if (!document.getElementById('hf-attacking')) { _pickerBar('', _ATTACKING_BTN); setTimeout(() => { if (G && G.phase === 'resolve:battle') render(); }, 4050); }
+    return;
+  }
   _btAnimSoon('.battle-matchup');   // v0.6.23: Defending + Your Attacker cards animate
   _tryPlayBattleMusic(); // play battle music for the attacker only
   const me = G.players[myIdx];
@@ -873,20 +823,15 @@ function renderBattle() {
     effBadge = `<div style="text-align:center;padding-bottom:8px"><span class="type-eff-badge ${eff.cls}">${eff.label}</span></div>`;
   }
 
-  // Compute type advantage for each hand card vs the defender
-  function hasTypeAdvantage(attacker, defender) {
-    if (!defender) return false;
-    const strong1 = TYPE_STRONG[attacker.type] === defender.type;
-    const strong2 = attacker.type2 ? TYPE_STRONG[attacker.type2] === defender.type : false;
-    return strong1 || strong2;
-  }
-
+  const _mustFight = _stk().noRetreat && myHand.some(m => m.hp > 0);   // v0.6.58: final round
   document.getElementById('main-content').innerHTML = `<div class="hf-wrap hf-battle">
     <div class="resolve-banner battle">
       <span class="resolve-icon">⚔️</span>
       <div>
         <div class="resolve-title">Enemy Tile!</div>
-        <div class="resolve-sub">Owned by <span style="color:${defOwner?.color}">${defOwner?.name || '?'}</span> — fight or retreat (−8 ✦ penalty).</div>
+        <div class="resolve-sub">Owned by <span style="color:${defOwner?.color}">${defOwner?.name || '?'}</span> ${_mustFight ? '· No retreat: pick your fighter.' : ` — fight or retreat (−${_stk().retreat} ✦ penalty).`}</div>
+        ${_stakesLine(!!myHand.length)}
+        ${_crownBountyOn(tile) ? `<div class="crown-bounty" style="font:700 13px Inter,sans-serif;color:#ffd77a;margin-top:4px">${_CROWN_I} Crown Bounty: win for an extra +${G.crownBounty}✦</div>` : ''}
       </div>
     </div>
     ${defM ? `<div class="battle-matchup">
@@ -916,11 +861,12 @@ function renderBattle() {
   const _atk = ((typeof _attackPending !== 'undefined') && _attackPending && Date.now() - _attackPending < 4000);   // the fight is committed once the dice open
   if (_atk) setTimeout(() => { if (G && G.phase === 'resolve:battle') render(); }, 4050);
   _pickerBar(myHand.length ? '' : 'No summons in hand', _atk
-    ? `<button class="action-btn secondary hf-btn" disabled style="opacity:.6">Attacking…</button>`
-    : `<button class="action-btn danger-btn hf-btn bt-retreat" id="retreat-btn" onclick="_retreatTap(this)">${_retreatLabel()}</button>` +
+    ? _ATTACKING_BTN
+    : (_mustFight ? '' : `<button class="action-btn danger-btn hf-btn bt-retreat" id="retreat-btn" onclick="_retreatTap(this)">${_retreatLabel()}</button>`) +
       (myHand.some(m => m.hp > 0) ? `<button class="action-btn primary ds-k-battle hf-btn bt-attack" id="hf-attack" onclick="_quickAttack()"></button>` : ''));
   _atkBtn();
 }
+const _ATTACKING_BTN = `<button class="action-btn secondary hf-btn" id="hf-attacking" disabled style="opacity:.6">Attacking…</button>`;
 // v0.6.21: quick Attack beside Retreat — fights with the card in front, no detail sheet needed
 function _atkBtn() {
   const b = document.getElementById('hf-attack'); if (!b) return;
@@ -967,7 +913,7 @@ function renderOwn() {
   const st = tile?.summon;
   const k = _fk('own'); if (_own.key !== k) _own = { key:k, mode:'', pick:'', sac:0 };
   if (!st) _own.mode = '';
-  const healAmt = (G.battleRules === 'v1') ? 20 : 40;
+  const healAmt = 40;
   const missing = st ? st.maxHp - st.hp : 0;
   const canHeal = st && missing > 0 && canSpend(5);
   const canEl = canSpend(CHANGE_COST);
@@ -1056,9 +1002,6 @@ function _swapAction(m) {
 }
 function openSwapDetail(i) { const t = G.board[G.players[myIdx].position]; openDetailSheet(myHand, i, _swapAction, { title:'Swap Summon', renderItem: m => _groundSlide(m, t && t.element) }); }   // v0.5.44
 
-function doSacrificeTile() {   // v0.6.07: two taps on the Own tile screen instead of confirm()
-  _ownTap('sac');
-}
 
 // ─── CHEST ───────────────────────────────────────────────────────────────────
 // v0.6.08: Treasure Chest redesign (shop-lab v1.7) — the reward large on the chest tile backdrop with gold rays;
@@ -1072,7 +1015,7 @@ function _chestTargets(kind) {
 }
 function _chestHealAmt(chest, m) {
   const missing = m.maxHp - m.hp;
-  return chest.tier === 'Minor' ? Math.min(missing, (G.battleRules === 'v1') ? 15 : 30) : chest.tier === 'Major' ? Math.floor(missing * 0.5) : missing;
+  return chest.tier === 'Minor' ? Math.min(missing, 30) : chest.tier === 'Major' ? Math.floor(missing * 0.5) : missing;
 }
 function _chestDo() {
   const chest = G.pendingChest; if (!chest) return;
@@ -1103,7 +1046,7 @@ function renderChest() {
   const handFull = chest.kind === 'free_monster' && !chest.summon;   // the server only snapshots the summon when it fit in the hand
   if (!targets.length) _chest.step = 0;
 
-  const potionTxt = chest.tier === 'Minor' ? `Heal one summon +${(G.battleRules === 'v1') ? 15 : 30} HP` : chest.tier === 'Major' ? 'Heal one summon by half its missing HP' : 'Fully heal one summon';
+  const potionTxt = chest.tier === 'Minor' ? `Heal one summon +30 HP` : chest.tier === 'Major' ? 'Heal one summon by half its missing HP' : 'Fully heal one summon';
   const info = {
     potion: [`${chest.tier} Potion`, targets.length ? potionTxt : `Everyone is at full HP · take +${convertMana}✦ instead`],
     charm:  ['Battle Charm', targets.length ? "+25% damage on one summon's next strike" : 'No summon can take it'],
@@ -1111,7 +1054,7 @@ function renderChest() {
     free_monster: ['Free Summon', handFull ? 'Hand full · the reward is lost' : `${chest.summon ? chest.summon.name : 'A summon'} joins your hand`],
   }[chest.kind] || [chest.kind, ''];
 
-  const bg = `<div class="hf-tbg" id="hf-tbg" style="--tc:#c9a05a;width:${CLAIM_BG.bw*100}%;height:${CLAIM_BG.bh*100}%;--br:${CLAIM_BG.br};--sat:${CLAIM_BG.sat};--blur:${CLAIM_BG.blur};--fade:${CLAIM_BG.fade};--glow:${CLAIM_BG.glow}"><div class="art" style="background-image:url('${TILE_IMG.chest || ''}')"></div><div class="fade"></div><div class="hint"></div><div class="tl">CHEST</div></div>`;
+  const bg = _specialBg('chest', 'CHEST');
 
   if (_chest.step === 1) {
     mc.innerHTML = `<div class="hf-wrap own-wrap"><div class="own-title">TREASURE CHEST</div>${fanHTML('hf-chest')}</div>`;
@@ -1172,71 +1115,128 @@ function renderTemple() {
     return;
   }
   document.getElementById('main-content').innerHTML = `<div class="hf-wrap">` + banner + `
-    <div class="picker-label hf-label">${list.length} summon${list.length > 1 ? 's' : ''} you can offer</div>
+    <div class="picker-label hf-label">${(() => { const n = list.filter(m => !_templeClaimed(m)).length; return n ? `${n} summon${n > 1 ? 's' : ''} you can offer` : 'Every Ascendant you could get is claimed'; })()}</div>
     ${fanHTML('hf-temple')}</div>`;
-  fanMount(_fk('temple'), 'hf-temple', list, { card: (m) => _hfCard(m, {}), onFront: (i) => openTempleOfferDetail(i) });
+  fanMount(_fk('temple'), 'hf-temple', list, { card: (m) => _templeClaimed(m) ? _hfCard(m, { dim:true }, `<span class="sf-badge short">Claimed</span>`) : _hfCard(m, {}), onFront: (i) => openTempleOfferDetail(i) });
   _pickerBar('', `<button class="action-btn secondary hf-btn" onclick="doTempleLeave()">Leave Temple</button>`);
 }
 
-// ─── HEAL TILE ───────────────────────────────────────────────────────────────
+// ─── SPECIAL TILE BACKDROP ───────────────────────────────────────────────────
+// v0.6.53: the Own tile / Chest backdrop for the special tiles (Healing Spring, Mana Well)
+function _specialBg(kind, label, col) {
+  const B = CLAIM_BG;
+  return `<div class="hf-tbg" id="hf-tbg" style="--tc:${col || '#c9a05a'};width:${B.bw*100}%;height:${B.bh*100}%;--br:${B.br};--sat:${B.sat};--blur:${B.blur};--fade:${B.fade};--glow:${B.glow}"><div class="art" style="background-image:url('${TILE_IMG[kind] || ''}')"></div><div class="fade"></div><div class="hint"></div><div class="tl">${label}</div></div>`;
+}
+
+// ─── HEALING SPRING ──────────────────────────────────────────────────────────
+// v0.6.53: rebuilt to match Own Tile and Chest. Every summon is a small card with its HP bar; the green part is what the
+// Spring gives back. After Heal all the bars fill one after the other and "+N" floats off each summon
+// (the server holds 2.6 s before the turn moves on).
+const SPRING_COST = 10, SPRING_HEAL = 25;   // = server heal_tile_apply
+let _spring = { key: null, before: null, sent: 0, played: false };
+function _springList() {
+  const out = G.board.filter(t => t.ownerId === myIdx && t.summon).map(t => ({ m: t.summon, where: `Tile ${t.pos}` }));
+  return out.concat((myHand || []).map(m => ({ m, where: 'Hand' })));
+}
+function _springGo() {
+  if (_spring.sent && Date.now() - _spring.sent < 3000) return;
+  _spring.before = {}; _springList().forEach(o => { _spring.before[o.m.iid] = o.m.hp; });
+  _spring.sent = Date.now();
+  send('heal_tile_apply', {});
+  renderHealTile();
+}
 function renderHealTile() {
-  const SHRINE_COST = 10;
-  const SHRINE_HEAL = 10;
-  const me = G.players[myIdx];
   updateStatusBar(true);
   updateHandStrip(false);
-  document.getElementById('main-content').classList.add('no-hand');
+  const mc = document.getElementById('main-content');
+  mc.classList.add('no-hand');
+  const k = _fk('spring'); if (_spring.key !== k) _spring = { key: k, before: null, sent: 0, played: false };
+  if (_spring.played && document.getElementById('sp-grid')) return;   // the payoff is running
+  const all = _springList(), B = _spring.before;
+  const healed = !!B && all.some(o => B[o.m.iid] != null && o.m.hp > B[o.m.iid]);
+  const hpOf = m => healed && B[m.iid] != null ? B[m.iid] : m.hp;
+  const gain = m => healed ? Math.max(0, m.hp - hpOf(m)) : Math.min(SPRING_HEAL, m.maxHp - m.hp);
+  all.sort((a, b) => (gain(b.m) > 0) - (gain(a.m) > 0) || (hpOf(a.m) / a.m.maxHp) - (hpOf(b.m) / b.m.maxHp));   // most hurt first (same order while the bars fill)
+  const hurt = all.filter(o => gain(o.m) > 0).length, total = all.reduce((n, o) => n + gain(o.m), 0);
+  const can = canSpend(SPRING_COST), busy = healed || (_spring.sent && Date.now() - _spring.sent < 3000);
 
-  const canAfford = canSpend(SHRINE_COST);   // v0.6.27: keep 1✦
+  const cards = all.map((o, i) => {
+    const m = o.m, g = gain(m), a = hpOf(m) / m.maxHp * 100, b = (hpOf(m) + g) / m.maxHp * 100;
+    return `<div class="sp-card${g ? '' : ' full'}" style="--c:${TYPE_COLOR[m.type] || '#9aabbc'};--i:${i}">
+      <div class="sp-art">${summonImg(m.id, '-mini')}</div>${g ? `<span class="sp-gain">+${g}</span>` : ''}
+      <div class="sp-bar"><i class="to" style="width:${b}%"></i><i class="now" style="width:${a}%" data-to="${b}"></i></div>
+      <div class="sp-hp"><b data-a="${hpOf(m)}" data-b="${hpOf(m) + g}">${hpOf(m)}</b>/${m.maxHp}</div><div class="sp-w">${o.where}</div></div>`; }).join('');
+  const line = !all.length ? 'You have no summons to heal'
+    : healed ? `<b>${hurt} summon${hurt === 1 ? '' : 's'}</b> healed · +${total} HP`
+    : !hurt ? 'Everyone is at full HP'
+    : `<b>${hurt} summon${hurt === 1 ? '' : 's'}</b> heal${hurt === 1 ? 's' : ''} up to +${SPRING_HEAL} HP`;
+  mc.innerHTML = `<div class="hf-wrap own-wrap"><div class="own-title">HEALING SPRING</div>
+    <div class="hf-stage ch-stage sp-stage${healed ? ' healed' : ''}">${_specialBg('heal', 'HEALING SPRING', '#5fb36a')}<div class="ch-rays sp-rays"></div><div class="sp-grid" id="sp-grid">${cards}</div></div>
+    <div class="sf-count hf-count">${line}</div></div>`;
+  _springFit();
+  if (healed) { _spring.played = true; _springPlay(); _pickerBar('', `<button class="action-btn primary hf-btn" disabled>Healed +${total} HP</button>`); return; }
+  const ok = can && hurt && !busy;
+  _pickerBar('', `<button class="action-btn secondary hf-btn" onclick="send('heal_tile_skip')">Leave</button>` + (hurt
+    ? `<button class="action-btn primary hf-btn"${ok ? '' : ' disabled'} onclick="_springGo()">${can ? `Heal all · ${SPRING_COST}✦` : `short ${shortBy(SPRING_COST)}✦`}</button>` : ''));
+  _springFit(); requestAnimationFrame(_springFit);   // again once the buttons have taken their space
+}
+// biggest cards that still fit the space (small phones, long lists); below 46 px the list scrolls
+function _springFit() {
+  const g = document.getElementById('sp-grid'); if (!g) return;
+  const H = g.parentElement.clientHeight * .86;
+  let w = Math.min(96, g.parentElement.clientWidth * .27);
+  for (; w > 46; w -= 5) { g.style.setProperty('--w', w + 'px'); if (g.scrollHeight <= H) break; }
+  g.classList.toggle('many', g.scrollHeight > H);
+}
+function _springPlay() {
+  if (SFX.heal) SFX.heal();
+  const red = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.querySelectorAll('#sp-grid .sp-card:not(.full)').forEach((c, i, L) => {
+    setTimeout(() => {
+      if (!c.isConnected) return;
+      c.classList.add('go');
+      const bar = c.querySelector('.now'); bar.style.width = bar.dataset.to + '%';
+      const n = c.querySelector('.sp-hp b'), a = +n.dataset.a, b = +n.dataset.b, t0 = performance.now();
+      (function step(now) { const u = red ? 1 : Math.max(0, Math.min(1, (now - t0) / 650)); n.textContent = Math.round(a + (b - a) * u); if (u < 1 && n.isConnected) requestAnimationFrame(step); })(t0);
+    }, 200 + i * Math.min(110, 800 / L.length));
+  });
+}
 
-  // Gather all monsters that would be healed
-  const stationedTiles = G.board.filter(t => t.ownerId === myIdx && t.summon);
-  const allMonsters = [
-    ...stationedTiles.map(t => ({ m: t.summon, label: 'Stationed' })),
-    ...(myHand || []).map(m => ({ m, label: 'Hand' })),
-  ];
-  const healable = allMonsters.filter(({ m }) => m.hp < m.maxHp);
-
-  const elColor = t => TYPE_COLOR[t.type] || '#888';
-
-  const monsterRows = allMonsters.map(({ m, label }) => {
-    const gain = Math.min(SHRINE_HEAL, m.maxHp - m.hp);
-    const pct = Math.round((m.hp / m.maxHp) * 100);
-    const pctAfter = Math.min(100, Math.round(((m.hp + gain) / m.maxHp) * 100));
-    const col = elColor(m);
-    return `
-      <div style="display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--surface);border-radius:8px;border:1px solid var(--border)">
-        <div style="width:6px;height:40px;border-radius:3px;background:${col};opacity:.7;flex-shrink:0"></div>
-        <div style="flex:1;min-width:0">
-          <div style="font-size:12px;font-family:Cinzel,serif;color:${col};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${m.name}</div>
-          <div style="font-size:10px;color:var(--text-mute);margin-bottom:4px">${label} · ${m.hp}/${m.maxHp} HP</div>
-          <div style="height:5px;background:var(--border);border-radius:3px;overflow:hidden;position:relative">
-            <div style="position:absolute;left:0;top:0;height:100%;width:${pct}%;background:${col};border-radius:3px;opacity:.5;transition:width .3s"></div>
-            ${gain > 0 ? `<div style="position:absolute;left:${pct}%;top:0;height:100%;width:${pctAfter-pct}%;background:#5fb36a;border-radius:3px"></div>` : ''}
-          </div>
-        </div>
-        <div style="font-size:12px;font-weight:700;flex-shrink:0;color:${gain>0?'#5fb36a':'var(--text-mute)'}">${gain > 0 ? `+${gain}` : '✓ Full'}</div>
-      </div>`;
-  }).join('');
-
-  const emptyMsg = allMonsters.length === 0
-    ? `<div style="color:var(--text-mute);font-size:12px;padding:16px;text-align:center">No monsters to heal.</div>`
-    : '';
-
-  document.getElementById('main-content').innerHTML = `
-    <div class="resolve-banner healing">
-      <span class="resolve-icon">💚</span>
-      <div>
-        <div class="resolve-title">Healing Shrine</div>
-        <div class="resolve-sub">All your monsters — stationed &amp; in hand — heal +${SHRINE_HEAL} HP for ${SHRINE_COST} ✦</div>
-      </div>
-    </div>
-    <div style="display:flex;flex-direction:column;gap:6px;padding:0 4px 8px">${monsterRows}${emptyMsg}</div>`;
-
-  const ab = document.getElementById('action-bar');
-  ab.classList.add('visible');
-  ab.innerHTML = `<button class="action-btn secondary" onclick="send('heal_tile_skip')">Skip</button>
-    <button class="action-btn primary"${canAfford && healable.length > 0 ? '' : ' disabled style="opacity:.4"'} onclick="${canAfford && healable.length > 0 ? "send('heal_tile_apply',{})" : ''}">Heal All · ${SHRINE_COST} ✦</button>`;
+// ─── ASCENDANT PAYOFF ────────────────────────────────────────────────────────
+// v0.6.53: after a Temple offer the phone went straight to the waiting screen. Now the offered card turns over into the
+// Ascendant, full screen, in step with the board's reveal. Tap or 9 s closes it; the game goes on underneath.
+let _tpSeen = null;
+function _templePayoffCheck() {
+  const r = G && G.templeResult, seq = r ? r.seq : 0;
+  if (_tpSeen === null || seq < _tpSeen) { _tpSeen = seq; return; }   // never replay an old one after a refresh
+  if (seq === _tpSeen) return;
+  _tpSeen = seq;
+  if (r.ascendant && r.playerIdx === myIdx) _templePayoff(r);
+}
+function _templePayoff(r) {
+  document.getElementById('asc-ov')?.remove();
+  const a = r.ascendant, lore = MONSTER_LORE[a.name] || {}, col = TYPE_COLOR[a.type] || '#f0c75e';
+  const mine = (myHand || []).find(m => m.id === a.id) || a;
+  const red = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const ov = document.createElement('div');
+  ov.id = 'asc-ov'; ov.className = 'asc-ov'; ov.style.setProperty('--c', col);
+  ov.innerHTML = `<div class="ch-rays"></div><div class="asc-top">THE TEMPLE ANSWERS</div>
+    <div class="asc-scene"><div class="asc-glow"></div><div class="asc-flip" id="asc-flip"><div class="asc-f">${renderCard(r.offered, { size: 'full', showCost: false })}</div></div></div>
+    <div class="asc-info"><div class="asc-name">${a.name}</div>${lore.ability ? `<div class="asc-ab">${lore.ability}</div>` : ''}
+      ${mine.canUse === false && mine.conditionDesc ? `<div class="asc-lock">🔒 To station it: ${mine.conditionDesc}</div>` : ''}
+      <button class="action-btn primary hf-btn">Continue</button></div>`;
+  document.body.appendChild(ov);
+  const fit = () => { const h = ov.clientHeight || innerHeight, w = ov.clientWidth || innerWidth; ov.style.setProperty('--sfz', Math.min(w * .62, (h - 330) / 1.46, 250) / _SF_BASE_W); };
+  fit();
+  const close = () => { if (!ov.isConnected || ov._x) return; ov._x = 1; ov.classList.add('out'); setTimeout(() => ov.remove(), 260); };
+  ov.onclick = () => { if (ov.classList.contains('open')) close(); };
+  const f = ov.querySelector('#asc-flip');
+  const open = () => { f.innerHTML = `<div class="asc-f">${renderCard(mine, { size: 'full', showCost: false })}</div>`; ov.classList.add('open'); sgArtAnim(f.querySelector('img[data-mid]'), true, 300); setTimeout(close, 9000); };
+  if (red) { open(); return; }
+  f.animate([{ transform: 'scale(.86) rotateY(0deg)', opacity: 0 }, { transform: 'scale(.9) rotateY(0deg)', opacity: 1, offset: .35 }, { transform: 'scale(1) rotateY(0deg)', opacity: 1 }], { duration: 700, easing: 'ease-out', fill: 'forwards' }).finished
+    .then(() => f.animate([{ transform: 'scale(1) rotateY(0deg)' }, { transform: 'scale(1.05) rotateY(90deg)' }], { duration: 320, easing: 'ease-in', fill: 'forwards' }).finished)
+    .then(() => { open(); if (SFX.chest) SFX.chest(); return f.animate([{ transform: 'scale(1.05) rotateY(-90deg)' }, { transform: 'scale(1) rotateY(0deg)' }], { duration: 460, easing: 'cubic-bezier(.2,.9,.3,1.2)', fill: 'forwards' }).finished; })
+    .catch(() => { if (!ov.classList.contains('open')) open(); });
 }
 
 // ─── ELIMINATION WARNING ─────────────────────────────────────────────────────
@@ -1294,32 +1294,22 @@ function renderEliminated() {
 }
 
 // ─── ROUND CALLOUT ────────────────────────────────────────────────────────────
+// v0.6.53: the board's own art and wording (One Round Left / Final Round), phone-sized copies of the logos
+// the callout art is fetched and decoded early, so it doesn't pop in late
+window._rcArt = [];
+setTimeout(() => { for (const n of ['penultimate', 'finalround']) { const i = new Image(); i.src = `/img/logos/logo-${n}-sm.webp`; if (i.decode) i.decode().catch(() => {}); _rcArt.push(i); } }, 12000);
 function renderRoundCallout() {
   updateStatusBar(false);
   document.getElementById('hand-area').classList.remove('visible');
   document.getElementById('action-bar').classList.remove('visible');
-  document.getElementById('main-content').classList.add('no-hand');
-  const type = G.roundCallout || 'penultimate';
-  const isPenultimate = type === 'penultimate';
-  document.getElementById('main-content').innerHTML = `
-    <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:16px;padding:32px;
-      background:${isPenultimate ? 'linear-gradient(180deg,rgba(80,40,0,.5),transparent)' : 'linear-gradient(180deg,rgba(60,10,90,.6),transparent)'};
-      border-radius:16px;">
-      <div style="font-size:64px">${isPenultimate ? '⚠️' : '☠️'}</div>
-      <div style="font-family:'Cinzel',serif;font-size:22px;font-weight:700;letter-spacing:.12em;text-align:center;
-        color:${isPenultimate ? '#f59e0b' : '#e879f9'};
-        text-shadow:0 0 20px ${isPenultimate ? 'rgba(245,158,11,.5)' : 'rgba(232,121,249,.5)'};">
-        ${isPenultimate ? 'PENULTIMATE ROUND' : 'FINAL ROUND'}
-      </div>
-      <div style="font-size:14px;color:var(--text-muted,rgba(255,255,255,.45));letter-spacing:.08em;text-align:center;font-family:'Cinzel',serif;">
-        ${isPenultimate ? 'One more round after this!' : 'This is the last round!'}
-      </div>
-      <div style="margin-top:8px;display:flex;gap:6px;">
-        <div class="wait-dot" style="animation-delay:0s"></div>
-        <div class="wait-dot" style="animation-delay:.2s"></div>
-        <div class="wait-dot" style="animation-delay:.4s"></div>
-      </div>
-    </div>`;
+  const mc = document.getElementById('main-content');
+  mc.classList.add('no-hand');
+  const fin = G.roundCallout === 'final', key = G.turnCount + (fin ? 'f' : 'p');
+  if (mc.querySelector(`.rc-wrap[data-k="${key}"]`)) return;
+  mc.innerHTML = `<div class="rc-wrap${fin ? ' fin' : ''}" data-k="${key}"><div class="ch-rays"></div>
+    <img class="rc-logo" src="/img/logos/logo-${fin ? 'finalround' : 'penultimate'}-sm.webp" alt="${fin ? 'Final Round' : 'One Round Left'}">
+    <div class="rc-sub">${fin ? 'Double Stakes · No Retreat' : 'Double Stakes'}</div>
+    <div class="rc-note" style="position:relative;z-index:2;font:500 14px/1.5 Inter,sans-serif;color:#c9c3dd;text-align:center;max-width:300px">${fin ? 'Battle Mana counts double. Land on a rival and you fight. Hit 0✦ now and you finish behind everyone still in.' : 'Battle Mana counts double from here, wins and losses. Retreating costs 16✦.'}</div></div>`;
 }
 
 // ─── GAME OVER ────────────────────────────────────────────────────────────────
@@ -1328,6 +1318,21 @@ function renderGameOver() {
   document.getElementById('hand-area').classList.remove('visible');
   document.getElementById('action-bar').classList.remove('visible');
   document.getElementById('main-content').classList.add('no-hand');
+
+  // v0.6.52: the board tells the ending first — the winner shows here when its standings do (or after 16 s if no board answers)
+  if (!G.standingsShown) {
+    const k = G.roomCode + '|' + G.turnCount;
+    if (!window._goHold || window._goHold.k !== k) { window._goHold = { k, at: Date.now() }; setTimeout(() => { if (G && G.phase === 'game_over') render(); }, 16100); }
+    if (Date.now() - window._goHold.at < 16000) {
+      document.getElementById('main-content').innerHTML = `
+        <div class="gameover-hero" style="justify-content:center;min-height:60vh;display:flex;flex-direction:column;align-items:center">
+          <div class="gameover-winner">Game Over</div>
+          <div class="gameover-sub">Final standings on the board…</div>
+          <div style="margin-top:18px;display:flex;gap:6px"><div class="wait-dot"></div><div class="wait-dot" style="animation-delay:.2s"></div><div class="wait-dot" style="animation-delay:.4s"></div></div>
+        </div>`;
+      return;
+    }
+  }
 
   const rankings = G.rankings || G.players.map(p => ({...p, tiles: G.board.filter(t=>t.ownerId===p.idx).length}))
     .sort((a,b) => b.tiles - a.tiles || b.mana - a.mana);
@@ -1364,12 +1369,12 @@ var _contestTurn = (typeof _contestTurn !== "undefined") ? _contestTurn : null;
 let _retreatArmed = 0;
 function _retreatLabel() {
   const contest = (typeof _contestTurn !== 'undefined') && G && _contestTurn === G.turnCount;
-  return contest ? 'Back out (−8 ✦)' : 'Retreat (−8 ✦)';
+  return `${contest ? 'Back out' : 'Retreat'} (−${_stk().retreat} ✦)`;
 }
 function _retreatTap(btn) {
   if (Date.now() - _retreatArmed < 3000) { _retreatArmed = 0; doRetreat(); return; }
   _retreatArmed = Date.now();
-  if (btn) btn.textContent = 'Sure? −8 ✦';
+  if (btn) btn.textContent = `Sure? −${_stk().retreat} ✦`;
   setTimeout(() => {
     if (Date.now() - _retreatArmed >= 2990) { _retreatArmed = 0; const b = document.getElementById('retreat-btn'); if (b) b.textContent = _retreatLabel(); }
   }, 3000);

@@ -31,9 +31,8 @@
 .tile-inner.tp-pulse{box-shadow:0 0 0 2px var(--tp-col,#fff),0 0 10px 1px var(--tp-col,#fff);}
 .tile-body:has(> .tile-inner.tp-pulse)::after{content:'';position:absolute;inset:0;border-radius:6px;pointer-events:none;z-index:0;   /* v1.3: under the mini summon card (was 3, drew over it in setup / play) */
   box-shadow:0 0 0 3px var(--tp-col,#fff),0 0 26px 6px var(--tp-col,#fff);opacity:0;will-change:opacity;animation:sgGlowPulse 1.6s ease-in-out infinite;}
-.tile-body:has(> .tile-inner.tp-pulse.tp-static)::after,.fx-reduced .tile-body::after{animation:none;opacity:0;}
+.tile-body:has(> .tile-inner.tp-pulse.tp-static)::after{animation:none;opacity:0;}
 @keyframes sgGlowPulse{0%,100%{opacity:0}50%{opacity:1}}
-.fx-reduced .tile-inner.tp-pulse{animation:none;box-shadow:0 0 0 2px var(--tp-col,#fff);}
 .tp-wrap{flex:1;min-height:0;display:flex;flex-direction:column;}
 .tp-hero.tp-empty{display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.08);}
 .tp-hero.tp-empty .tp-line{color:var(--parch-sub,#6b5a3a);text-shadow:none;font-style:italic;}

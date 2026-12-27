@@ -8,7 +8,7 @@
   const SPECIAL = {
     start: ['Mana Well', '+40✦ for landing here'], well: ['Mana Well', '+40✦ for landing here'],
     chest: ['Treasure Chest', 'Draw one: Potion · Battle Charm · Warp · Free Summon'],
-    heal: ['Healing Spring', 'Pay 10✦: heal all your summons +10 HP'], healing: ['Healing Spring', 'Pay 10✦: heal all your summons +10 HP'],
+    heal: ['Healing Spring', 'Pay 10✦: heal all your summons +25 HP'], healing: ['Healing Spring', 'Pay 10✦: heal all your summons +25 HP'],
     temple: ['Temple', 'Offer a summon + 15✦ for its Ascendant'],
   };
   const SPECIAL_COL = { start: '#c6f2ff', well: '#c6f2ff', chest: '#ffdf95', heal: '#c8f5e0', healing: '#c8f5e0', temple: '#f2e3b8' };

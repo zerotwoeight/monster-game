@@ -38,10 +38,6 @@ function renderCard(m, {size='full', selected=false, showCost=true, dim=false, o
   const classes = `summon-card ${size}${extraClass ? ' ' + extraClass : ''}${selected?' selected':''}${dim?' unaffordable':''}${m.isSpecial?' special-card':''}${isRare?' rare-card':''}${isSupport?' support-card':''}${typeAdvantage?' type-advantage':''}${typeWeak?' type-weak':''}`;
   const art = m.id ? summonImg(m.id, size === 'mini' ? '-mini' : '') : artSVG(m.type, size==='mini'?70:130, size==='mini'?100:186);
   const clickAttr = onclick ? ` onclick="${onclick}"` : '';
-  // Dual-element type dots (not shown for support)
-  const typeDots = !isSupport && isRare && c2
-    ? `<div class="dual-type-dots"><div class="mc-ov-eldot" style="background:${c}"></div><div class="mc-ov-eldot" style="background:${c2}"></div></div>`
-    : `<div class="mc-ov-eldot" style="background:${c}"></div>`;
   // Mini strip
   const miniStrip = isRare && c2
     ? `<div class="mc-mini-strip" style="background:linear-gradient(to right,${c} 50%,${c2} 50%)"></div>`

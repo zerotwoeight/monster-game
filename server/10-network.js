@@ -276,6 +276,29 @@ load();
 // ─── HTTP static file server ──────────────────────────────────────────────────
 const PUBLIC = path.join(__dirname, 'public');
 
+// v1.0.271: pages, scripts, styles, SVG and JSON go out gzipped with an ETag, so a reload answers "304, unchanged" instead of
+// sending everything again. On Railway a script / style asked for with the current ?v= is also kept by the browser for a week
+// (every release bumps SERVER_VERSION, so the address changes). Never locally: there an edit must show without a bump.
+const zlib = require('zlib');
+const TEXT_EXT = new Set(['.html', '.js', '.css', '.svg', '.json', '.txt']);
+const LONG_CACHE = process.env.SG_LONG_CACHE === '1' || Object.keys(process.env).some(k => k.startsWith('RAILWAY_'));
+const VERSION_TAG = '?v=' + String(SERVER_VERSION).replace(/^v/, '');
+const _gzCache = new Map();   // ETag → gzipped body
+function sendText(req, res, ext, body, cache) {
+  const etag = '"' + crypto.createHash('sha1').update(body).digest('hex').slice(0, 20) + '"';
+  const h = { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': cache, 'ETag': 'W/' + etag, 'Vary': 'Accept-Encoding' };
+  if (String(req.headers['if-none-match'] || '').includes(etag)) { res.writeHead(304, h); res.end(); return; }
+  const plain = () => { h['Content-Length'] = body.length; res.writeHead(200, h); res.end(body); };
+  if (body.length < 1024 || !/\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) return plain();
+  const zipped = z => { h['Content-Encoding'] = 'gzip'; h['Content-Length'] = z.length; res.writeHead(200, h); res.end(z); };
+  const hit = _gzCache.get(etag); if (hit) return zipped(hit);
+  zlib.gzip(body, (err, z) => {   // async, so a first load never holds up a running game
+    if (err) return plain();
+    if (_gzCache.size > 300) _gzCache.clear();
+    _gzCache.set(etag, z); zipped(z);
+  });
+}
+
 function serveStatic(req, res) {
   // v1.0.126 (S1): a malformed URL (e.g. /%E0%A4%A) used to throw here and kill the process
   let urlPath;
@@ -376,9 +399,14 @@ function serveStatic(req, res) {
     // v1.0.101: pages + scripts must always revalidate so a deploy reaches phones on the next load;
     // art/audio can be cached for a day.
     const cache = (ext === '.html' || ext === '.js' || ext === '.css' || ext === '.json') ? 'no-cache' : 'public, max-age=86400';
+    if (TEXT_EXT.has(ext)) {   // v1.0.271
+      // v1.0.233: every ?v= cache tag in a page follows SERVER_VERSION — no hand-edited tags in board.html / player.html / labs
+      const body = ext === '.html' ? Buffer.from(data.toString('utf8').replace(/\?v=[0-9][0-9.]*/g, VERSION_TAG)) : data;
+      const keep = LONG_CACHE && (ext === '.js' || ext === '.css') && String(req.url).endsWith(VERSION_TAG);
+      sendText(req, res, ext, body, keep ? 'public, max-age=604800, immutable' : cache);
+      return;
+    }
     res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': cache });
-    // v1.0.233: every ?v= cache tag in a page follows SERVER_VERSION — no hand-edited tags in board.html / player.html / labs
-    if (ext === '.html') { res.end(data.toString('utf8').replace(/\?v=[0-9][0-9.]*/g, '?v=' + String(SERVER_VERSION).replace(/^v/, ''))); return; }
     res.end(data);
   });
 }
@@ -387,8 +415,6 @@ function serveStatic(req, res) {
 // Map: socket → { playerIdx: null|number, buf: Buffer }
 const clients = new Map();
 
-// Shim: make socket look like a ws object so existing code (wsSend, sendError, broadcast) works
-function socketSend(socket, json) { wsSend(socket, json); }
 
 // Redefine sendError to work with raw socket
 function sendError(socket, msg) {

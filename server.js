@@ -10,8 +10,8 @@
 
 'use strict';
 
-globalThis.SERVER_VERSION = 'v1.0.261';   // v1.0.261 (2026-12-11): release bump for board v0.8.41 / player v0.6.45 (art is WebP). History: CLAUDE.md.
-// was 'v1.0.237';   // the one version to bump each release (HTML ?v= tags follow it automatically since v1.0.233). History: CLAUDE.md → Current versions.
+globalThis.SERVER_VERSION = 'v1.0.291';   // v1.0.291 (2026-12-27): release bump for the clients (server code unchanged). History: CLAUDE.md.
+// The one version to bump each release (every ?v= tag follows it). History: CLAUDE.md.
 
 
 const vm   = require('vm');

@@ -4,7 +4,6 @@
 // Self-contained: wraps render() to add the dice after each redraw; board-battle.js calls _bdFight() for the fight.
 (function () {
   const TBL = () => (G && G.diceTables) || { black: [0.5, 0.9, 1, 1.1, 1.2, 1.5], white: [1.25, 1.1, 1, 0.9, 0.8, 0.6] };
-  const seenAt = {};   // 'seq|side' → when that side's roll first showed (for the tumble)
   function pct(m, white) {
     const d = Math.round((m - 1) * 100);
     if (d === 0) return white ? 'no change' : 'no change';
@@ -17,21 +16,6 @@
     return `<span class="bd-die${v == null ? ' bd-wait' : ''}" data-v="${v == null ? '' : v}" style="display:inline-flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:${Math.round(size * .22)}px;`
       + `font:800 ${Math.round(size * .62)}px/1 Inter,system-ui,sans-serif;${white ? 'background:#f2efe6;color:#15131f;border:2px solid #c9c4b4;' : 'background:#15131f;color:#f2efe6;border:2px solid #5d5294;'}`
       + `box-shadow:${glow},0 2px 6px rgba(0,0,0,.6);${extra || ''}">${v == null ? '?' : v}</span>`;
-  }
-  function pairHtml(d, size, labels) {
-    const t = TBL();
-    const lab = (v, white) => !labels || v == null ? '' : `<div style="font:700 10px Inter,sans-serif;letter-spacing:.04em;margin-top:3px;white-space:nowrap;color:${white ? (v >= 4 ? '#7ee0a0' : v <= 2 ? '#e2685f' : '#b9b4d2') : (v >= 4 ? '#ffd77a' : v <= 1 ? '#e2685f' : '#b9b4d2')}">${word(v, white) ? word(v, white) + ' · ' : ''}${pct((white ? t.white : t.black)[v - 1], white)}</div>`;
-    const cell = (v, white) => `<div style="display:flex;flex-direction:column;align-items:center;min-width:${size + 26}px">${dieHtml(v, white, size)}${lab(v, white)}</div>`;
-    return `<div class="bd-pair" style="display:flex;justify-content:center;gap:8px;margin-top:8px">${cell(d ? d.b : null, false)}${cell(d ? d.w : null, true)}</div>`;
-  }
-  function tumble(wrap, key) {   // numbers flicker for a moment, then settle on the roll
-    const now = Date.now(); if (!seenAt[key]) { seenAt[key] = now; try { if (typeof SFX !== 'undefined' && SFX.diceClack) SFX.diceClack(0); } catch (e) {} }
-    const left = 650 - (now - seenAt[key]); if (left <= 0) return;
-    wrap.querySelectorAll('.bd-die').forEach(el => {
-      const v = el.dataset.v, t0 = Date.now();
-      const iv = setInterval(() => { if (!el.isConnected || Date.now() - t0 > left) { clearInterval(iv); el.textContent = v; return; } el.textContent = 1 + Math.floor(Math.random() * 6); }, 60);
-      try { el.animate([{ transform: 'rotate(-14deg) scale(.8)' }, { transform: 'rotate(10deg) scale(1.12)', offset: .5 }, { transform: 'none' }], { duration: left, easing: 'ease-out' }); } catch (e) {}
-    });
   }
 
   // v1.3 (board v0.8.40): the 'together' preview (dice under each card while G.battleRoll was open) is gone — staggered is the only order
@@ -47,5 +31,4 @@
     if (an) an.insertAdjacentHTML('beforeend', strip(dz.ab, dz.aw));
     if (dn) dn.insertAdjacentHTML('beforeend', strip(dz.db, dz.dw));
   };
-  window.BoardBattleDice = { pairHtml };
 })();

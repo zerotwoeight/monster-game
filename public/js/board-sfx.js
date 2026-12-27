@@ -1,4 +1,4 @@
-// board-sfx.js v1.4 (2026-12-09, board v0.8.38; v1.4 = Formula bar picks from auditions v1.4: reel tick, number lock, damage hit) · v1.3 (2026-11-15, board v0.6.96; v1.3 = 13 picks from auditions v1.3: new death + streak-ended clips, volumes) · v1.2 (board v0.6.95; v1.2 = Mana lost → Checkpoint_Error_Riddle_Sfx_05 at 0.33) · v1.1 (2026-11-14, board v0.6.93; v1.1 = Rivalry sounds, placeholders until the user picks) · v1.0 (board v0.6.92) — SAMPLED SOUND EFFECTS (Polish Plan stage 4).
+// board-sfx.js v1.6 (2026-12-19, board v0.8.44; v1.6 = Treasure Chest open uses the Empire Game chest/loot clip) · v1.5 (2026-12-19, board v0.8.43; v1.5 = pack 5 picks: card deal, card flip, token lands replace their synth sounds) · v1.4 (2026-12-09, board v0.8.38; v1.4 = Formula bar picks from auditions v1.4: reel tick, number lock, damage hit) · v1.3 (2026-11-15, board v0.6.96; v1.3 = 13 picks from auditions v1.3: new death + streak-ended clips, volumes) · v1.2 (board v0.6.95; v1.2 = Mana lost → Checkpoint_Error_Riddle_Sfx_05 at 0.33) · v1.1 (2026-11-14, board v0.6.93; v1.1 = Rivalry sounds, placeholders until the user picks) · v1.0 (board v0.6.92) — SAMPLED SOUND EFFECTS (Polish Plan stage 4).
 // The clips the user picked on /sound-auditions.html, one entry per moment. Files live in /audio/sfx/ (trimmed,
 // levelled 112k mp3s made from D:\Asset Library\Stock\Audio Assets). To swap a sound: drop a new mp3 in
 // /audio/sfx/ and change `f` here; `v` is the volume (0 to 1) before the board's Sound Effects slider.
@@ -34,7 +34,12 @@ const SFX_SAMPLES = {
   // v1.4 Formula bar (staggered fights, picked 2026-12-09)
   formulaTick:   { f: 'fb-metal-slide-lock-click-4',            v: 0.35 },    // reel tick while a number spins (spaced out)
   formulaLock:   { f: 'fb-metal-slide-lock-click-3',            v: 0.6 },     // ATTACK / DEFENSE number locks
-  formulaHit:    { f: 'fb-heavyfacepunch-fs040305',             v: 0.7 }      // DAMAGE lands (louder on 100+)
+  formulaHit:    { f: 'fb-heavyfacepunch-fs040305',             v: 0.7 },     // DAMAGE lands (louder on 100+)
+  // v1.5 board-game sounds (pack 5, picked 2026-12-19)
+  cardDeal:      { f: 'cd-dealing-card-long-swoosh-table-hit-05', v: 0.7 },   // Wild Card / Sanction card dealt (replaces SFX.wildCardDeal synth)
+  cardFlip:      { f: 'cf-card-flip-magical-02',                v: 0.7 },     // card turns face-up (replaces SFX.wildCardReveal synth)
+  tokenLand:     { f: 'tk-game-token-thud-01',                  v: 0.7 },     // token finishes its hop (replaces SFX.tokenArrive synth)
+  chestOpen:     { f: 'ch-chest-open-collect-loot',             v: 0.7 }      // v1.6: Treasure Chest card appears (replaces SFX.chestOpen synth)
 };
 const _smpPool = {}, _smpLast = {};
 // sfxSample('lunge') plays the clip. opt.gap = ignore repeats inside that many ms; opt.vol = extra volume factor.
@@ -46,20 +51,21 @@ function sfxSample(key, opt) {
   _smpLast[key] = now;
   const L = _sfxLvl(); if (L <= 0) return true;
   try {
-    const base = _smpPool[d.f] || (_smpPool[d.f] = new Audio('/audio/sfx/' + d.f + '.mp3'));
+    const base = _smpPool[d.f] || (_smpPool[d.f] = new SgSound('/audio/sfx/' + d.f + '.mp3'));
     const a = base.cloneNode(); a.volume = Math.max(0, Math.min(1, d.v * (opt.vol == null ? 1 : opt.vol) * L));
     a.play().catch(() => {});
   } catch (e) {}
   return true;
 }
 // warm the cache so the first play is not late
-try { Object.keys(SFX_SAMPLES).forEach(k => { const f = SFX_SAMPLES[k].f; if (!_smpPool[f]) { const a = new Audio('/audio/sfx/' + f + '.mp3'); a.preload = 'auto'; _smpPool[f] = a; } }); } catch (e) {}
+try { Object.keys(SFX_SAMPLES).forEach(k => { const f = SFX_SAMPLES[k].f; if (!_smpPool[f]) { const a = new SgSound('/audio/sfx/' + f + '.mp3'); a.preload = 'auto'; _smpPool[f] = a; } }); } catch (e) {}
 
 // The synth versions of these are replaced by the samples (the synth stays in board-core.js as SFX._synth.* for reference).
 (function () {
   if (typeof SFX === 'undefined') return;
   const map = { battleStart: 'battleStart', battleWin: 'win', battleLose: 'held', battleMutual: 'mutual', battleStalemate: 'stalemate',
-                claimTile: 'claim', takeover: 'takeover', crownFanfare: 'crown' };
+                claimTile: 'claim', takeover: 'takeover', crownFanfare: 'crown',
+                wildCardDeal: 'cardDeal', wildCardReveal: 'cardFlip', tokenArrive: 'tokenLand', chestOpen: 'chestOpen' };   // v1.5: deal / flip / token · v1.6: chestOpen
   SFX._synth = {};
   Object.keys(map).forEach(fn => { SFX._synth[fn] = SFX[fn]; SFX[fn] = () => sfxSample(map[fn], { gap: 120 }); });
   // the claim fanfare keeps its chime and gains the thud under it (Auto Setup deals many at once, hence the gap)

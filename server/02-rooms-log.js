@@ -33,7 +33,7 @@ function freshGame(roomCode) {
     pendingWildCard: false,  // v1.0.110: set true when the player rolls doubles
     wcTable: null,           // v1.0.110: { seq, playerIdx, dice, pick, skipped } — drives the board's wild-card table
     skipSetup: false,        // v1.0.112: host lobby toggle — replace setup phase with Auto Setup
-    battleRules: 'v3',       // v1.0.178: host lobby toggle — 'v1' (subtract formula + dice tables) or 'v3' (stat-ratio dice). v1.0.211: v1 retired, always 'v3'.
+    battleRules: 'v3',       // the only rules since v1.0.211
     diceOrder: 'staggered',   // v1.0.260: the only order. v1.0.256: staggered is the game's default (user 2026-12-09). v1.0.238: 'together' (each side rolls both dice at once) | 'staggered' (one die at a time: def ⚪ → att ⚫ → att ⚪ → def ⚫)
     battleRoll: null,        // v1.0.159: { seq, attIdx, defIdx, iid, att:{b,w}|null, def:{b,w}|null, deadline } while the dice are being rolled
     autoSetupRunning: false, // v1.0.112: true while autoSetup() is placing (setup actions blocked)
@@ -182,6 +182,8 @@ function log(text) {
   if (!G) return;
   trail(G.roomCode, text);   // v1.0.134: game events also go into the crash trail
   glog(G.roomCode, '  · ' + text);   // v1.0.135
+  // v1.0.273: a fight is worked out before its dice are tapped — hold its lines (each with the strike it belongs to) so the Log can't give it away
+  if (_battleCapture) { _battleCapture.log.push({ text, at: _strikeRec ? _strikeRec.length : 0 }); return; }
   G.events.unshift({ text, ts: Date.now() });
   if (G.events.length > 40) G.events.pop();
 }

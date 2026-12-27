@@ -11,6 +11,7 @@ function render() {
   if (!me) { renderJoin(); return; }
 
   const isMyTurn = G.currentPlayer === myIdx;
+  _templePayoffCheck();   // v0.6.53
 
   document.body.classList.remove('setup-compact');   // v0.5.13: only renderSetup turns this on
   // v0.5.11: each new waiting stretch starts in follow mode
@@ -214,6 +215,7 @@ function renderJoin() {
       <div class="join-logo-sub">Player Controller &nbsp;·&nbsp; ${SG_PLAYER_VERSION}</div>
     </div>
     <div id="sg-news-pill" style="display:flex;justify-content:center"></div>
+    ${joinNote && !soloCode ? `<div style="text-align:center;font-size:13px;color:var(--accent-pale);padding:4px 20px 12px">${joinNote}</div>` : ''}
 
     ${soloCode ? `<div class="solo-join-head">
       <div class="solo-join-title">Play Solo</div>
@@ -245,7 +247,7 @@ function renderJoin() {
         ${starters}
       </div>
       ${soloCode ? `<div class="solo-join-btns">
-        <button class="action-btn" onclick="cancelSolo()">Cancel</button>
+        <button class="action-btn secondary" onclick="cancelSolo()">Cancel</button>
         <button class="action-btn primary" onclick="doJoin()">Play</button>
       </div>` : `<div style="display:flex;align-items:center;gap:8px;padding:6px 0 18px;">
         <input type="checkbox" id="desktop-mode-toggle" style="width:15px;height:15px;accent-color:var(--accent);cursor:pointer;flex-shrink:0;" ${desktopMode?'checked':''} onchange="desktopMode=this.checked">
@@ -364,7 +366,7 @@ function renderLobby() {
     </div>
     <div id="sg-news-pill" style="display:flex;justify-content:center"></div>
     <div class="lobby-players">${rows}</div>
-    ${soloCode ? `<div class="solo-join-btns" style="padding:12px 20px 0"><button class="action-btn" onclick="cancelSolo()">Cancel solo · back to host screen</button></div>` : ''}
+    ${soloCode ? `<div class="solo-join-btns" style="padding:12px 20px 0"><button class="action-btn secondary" onclick="cancelSolo()">Cancel solo · back to host screen</button></div>` : ''}
     <div style="padding:16px 20px 24px">
       <div style="background:rgba(145,132,217,.07);border:1px solid rgba(145,132,217,.18);border-radius:10px;padding:16px">
         <div style="font-family:'Cinzel',serif;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--accent);margin-bottom:10px">Objective</div>
@@ -418,7 +420,7 @@ function _tsSinceHTML(ts) {
   // Wild Cards affecting me this turn
   const wcBad = { stumble:1, delay:1, rattle:1, jinx:1, levy:1 };   // v0.5.60: + Levy
   for (const e of (ts.activeWcEffects || [])) {
-    items.push(card(`/img/wildcards/wc-${String(e.id).replace(/_/g,"-")}.png`, !!wcBad[e.id], `<b style="color:${wcBad[e.id] ? '#ff9ea2' : '#f0d38f'}">${e.label}</b> · Wild Card`, e.desc));
+    items.push(card(`/img/wildcards/wc-${String(e.id).replace(/_/g,"-")}.webp`  /* v0.6.49: was .png (missed in the v0.6.45 WebP switch) */, !!wcBad[e.id], `<b style="color:${wcBad[e.id] ? '#ff9ea2' : '#f0d38f'}">${e.label}</b> · Wild Card`, e.desc));
   }
   if (!items.length) return '';
   return `<div style="display:flex;flex-direction:column;gap:6px;">${_tsLbl('SINCE YOUR LAST TURN')}${items.join('')}</div>`;
@@ -463,10 +465,10 @@ function _tsSummonsHTML(ts) {
   const pc = [];
   if ((ts.medicHeal || 0) > 0) pc.push(_tsChip(`Field Medic: +${ts.medicHeal} HP each`, ..._tsChipCol.heal));
   if ((ts.auraHeal || 0) > 0) pc.push(_tsChip(`Aura of Renewal: +${ts.auraHeal} HP each`, ..._tsChipCol.heal));
-  if ((ts.forgeCount || 0) > 0) pc.push(_tsChip(`Forge: +${ts.forgeCount * 5} DEF stationed`, ..._tsChipCol.good));
-  if ((ts.weaponSmithCount || 0) > 0) pc.push(_tsChip(`Weapon Smith: +${ts.weaponSmithCount * 5} ATK attacking`, ..._tsChipCol.good));
+  if ((ts.forgeCount || 0) > 0) pc.push(_tsChip(`Forge: +${ts.forgeCount * 1.5} DEF stationed`, ..._tsChipCol.good));
+  if ((ts.weaponSmithCount || 0) > 0) pc.push(_tsChip(`Weapon Smith: +${ts.weaponSmithCount * 2} ATK attacking`, ..._tsChipCol.good));
   if ((ts.manaRefineryBonus || 0) > 0) pc.push(_tsChip(`Mana Refinery: +${ts.manaRefineryBonus}✦`, ..._tsChipCol.good));
-  if ((G.monoElementBonus || []).some(r => r.playerIdx === myIdx)) pc.push(_tsChip('Mono Mastery: +20% counter, +1 HP', ..._tsChipCol.acc));
+  if ((G.monoElementBonus || []).some(r => r.playerIdx === myIdx)) pc.push(_tsChip('Mono Mastery: +20% counter, +3 HP', ..._tsChipCol.acc));
   let genTotal = 0;
   for (const t of mine) { const g = ts.genByIid ? ts.genByIid[t.summon.iid] : undefined; genTotal += g === undefined ? 0 : g; }
   const rows = mine.map(t => _tsSummonRow(t.summon, t, ts, true)).join('');
@@ -498,7 +500,7 @@ function _tsIncomeHTML(ts, summonTotal, netMana) {
   if (ts.intimidateLoss > 0) h += row('Red Dragon Intimidate', sgn(-ts.intimidateLoss), R);
   if (ts.jinxActive) h += row('Jinx <span style="color:#a5a3b8;font-size:12px;">(income ½)</span>', 'applied', R);
   if (ts.windfallActive) h += row('Windfall <span style="color:#a5a3b8;font-size:12px;">(income ×3)</span>', 'applied', GR);
-  if (ts.softCapped) h += row('Soft cap <span style="color:#a5a3b8;font-size:12px;">(150✦+, income ½)</span>', 'applied', R);
+  if (ts.softCapped) h += row('Soft cap <span style="color:#a5a3b8;font-size:12px;">(80✦+, income ½)</span>', 'applied', R);
   const nc = netMana >= 0 ? GR : R;
   return `<div style="background:#151627;border:1px solid #2a2d4a;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:6px;">
     <div style="border-bottom:1px solid #2a2d4a;padding-bottom:4px;">${_tsLbl('INCOME')}</div>${h}
@@ -636,103 +638,6 @@ function renderOmenNotification(n) {
 
 // ─── TILE CAROUSEL HELPERS ───────────────────────────────────────────────────
 
-// Build a 3-tile carousel HTML string.
-// centerIdx: which board tile is in the center.
-// moveFn: global fn name to call with +1/-1 (string, no parens).
-// tapFn: global fn name to call with tilePos when center tapped (string).
-function buildTileCarousel(centerIdx, moveFn, tapFn) {
-  const total = G.board.length;
-  const slots = [
-    { pos: (centerIdx - 1 + total) % total, cls: 'side' },
-    { pos: centerIdx,                         cls: 'center' },
-    { pos: (centerIdx + 1) % total,           cls: 'side' },
-  ];
-
-  const slotHtml = slots.map(({ pos, cls }) => {
-    const tile = G.board[pos];
-    const elColor = tile.element ? (TYPE_COLOR[tile.element] || '#888') : '#888';
-    const tileImgSrc = TILE_IMG[tile.element] || TILE_IMG[tile.kind] || '';
-    const artStyle = tileImgSrc
-      ? `background:url('${tileImgSrc}') center/cover no-repeat;`
-      : `background:linear-gradient(160deg,${elColor}33 0%,${elColor}11 100%);`;
-
-    let summonMiniHtml = '';
-    if (tile.summon) {
-      const m = tile.summon;
-      const isSupM = m.rarity === 'support';
-      const typeCol = isSupM ? '#9aabbc' : (TYPE_COLOR[m.type] || '#9184d9');
-      const typeLabel = isSupM ? 'Support' : (m.type || 'Neutral');
-      const typePill = `<div class="wc-type-pill" style="color:${typeCol};border-color:${typeCol}88;background:rgba(0,0,0,.72)">${typeLabel}</div>`;
-      summonMiniHtml = `<div class="wc-summon-mini">${renderCard(m, {size:'mini', showCost:false})}${typePill}</div>`;
-    }
-
-    let statusHtml = '';
-    let monBarHtml = '';
-    if (tile.kind !== 'element') {
-      const specLabel = tile.kind === 'start' ? '✦ Mana Well' : tile.kind === 'chest' ? '📦 Chest' : tile.kind === 'temple' ? '🏛 Temple' : tile.kind === 'heal' ? '💚 Healing' : tile.label || tile.kind || '';
-      statusHtml = `<div class="wc-status special">${specLabel}</div>`;
-    } else if (tile.ownerId == null) {
-      statusHtml = `<div class="wc-status unclaimed">Unclaimed</div>`;
-    } else if (tile.ownerId === myIdx) {
-      if (tile.summon) {
-        const m = tile.summon;
-        const hpPct = Math.max(0, Math.round((m.hp / m.maxHp) * 100));
-        const hpCol = hpPct > 60 ? '#4caf7d' : hpPct > 30 ? '#e8a838' : '#e85555';
-        monBarHtml = `<div class="wc-mon-bar"><div class="wc-mon-name">${m.name}</div><div class="wc-hp-bar-wrap"><div class="wc-hp-bar" style="width:${hpPct}%;background:${hpCol}"></div></div></div>`;
-      }
-      statusHtml = `<div class="wc-status own">Your Tile</div>`;
-    } else {
-      const owner = G.players.find(p => p.idx === tile.ownerId);
-      const ownerColor = owner ? owner.color : '#888';
-      const ownerName = owner ? owner.name : 'Enemy';
-      if (tile.summon) {
-        const m = tile.summon;
-        const hpPct = Math.max(0, Math.round((m.hp / m.maxHp) * 100));
-        const hpCol = hpPct > 60 ? '#4caf7d' : hpPct > 30 ? '#e8a838' : '#e85555';
-        monBarHtml = `<div class="wc-mon-bar"><div class="wc-mon-name">${m.name}</div><div class="wc-hp-bar-wrap"><div class="wc-hp-bar" style="width:${hpPct}%;background:${hpCol}"></div></div></div>`;
-      }
-      statusHtml = `<div class="wc-status enemy" style="color:${ownerColor}">${ownerName}</div>`;
-    }
-
-    // Player token badges — show sigils of any players standing on this tile
-    const playersHere = G.players.filter(p => !p.eliminated && p.position === pos);
-    let playerTokensHtml = '';
-    if (playersHere.length) {
-      const badges = playersHere.map(p => {
-        const isMe = p.idx === myIdx;
-        const ring = isMe
-          ? `box-shadow:0 0 0 2px ${p.color},0 0 8px ${p.color}88;`
-          : `box-shadow:0 0 0 1.5px ${p.color}99;`;
-        return `<div class="wc-player-badge${isMe?' me':''}" style="background:rgba(0,0,0,.82);border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;${ring}">
-          <svg width="14" height="14" viewBox="0 0 20 20">${sigilShape(p.idx,10,10,5,p.color)}</svg>
-        </div>`;
-      }).join('');
-      playerTokensHtml = `<div class="wc-player-tokens">${badges}</div>`;
-    }
-
-    const elLabel = tile.element || (tile.kind === 'start' ? 'Well' : tile.kind || '');
-    return `
-      <div class="wc-slot ${cls}">
-        <div class="wc-tile-num">${pos}</div>
-        <div class="wc-tile-card" style="border-color:${elColor}${cls === 'center' ? '' : '66'};" onclick="${tapFn}(${pos})">
-          <div class="wc-tile-card-bg" style="${artStyle}"></div>
-          ${playerTokensHtml}
-          ${summonMiniHtml}
-          <div class="wc-el-label" style="color:${elColor}">${elLabel}</div>
-        </div>
-        ${monBarHtml}
-        ${statusHtml}
-      </div>`;
-  }).join('');
-
-  return `
-    <div class="wc-carousel">
-      <div class="wc-arrow" onclick="${moveFn}(-1)">‹</div>
-      <div class="wc-slots">${slotHtml}</div>
-      <div class="wc-arrow" onclick="${moveFn}(1)">›</div>
-    </div>
-    <div class="wc-tap-hint">Tap any tile for details</div>`;
-}
 
 // v0.5.07: when _tdCapture is set, openTileDetail returns its sheet HTML instead of opening an overlay
 let _tdCapture = null;
@@ -796,7 +701,7 @@ function openTileDetail(tilePos) {
         body:'Scattered across the land are ancient caches left behind by summoners long gone. Some contain potions brewed from forgotten recipes. Others hold charms crackling with stored battle energy, scrolls that bend the rules of distance, or creatures bound in stasis, waiting for a new master.',
         callout:'Land here to draw a random reward, resolved immediately.',
         rewards:[
-          {pct:'45%', name:'Healing Potion', desc:'Restore HP to one of your stationed summons. Minor (60%) +15 HP / Major (30%) restore 50% of missing HP / Full (10%) full heal.'},
+          {pct:'45%', name:'Healing Potion', desc:'Restore HP to one of your stationed summons. Minor (60%) +30 HP / Major (30%) restore 50% of missing HP / Full (10%) full heal.'},
           {pct:'25%', name:'Battle Charm', desc:'Assign to any summon you own. Their next fight deals +25% damage, then the charm is consumed.'},
           {pct:'15%', name:'Warp', desc:'Teleport to a random non-special tile. Or discard and stay put.'},
           {pct:'15%', name:'Free Summon', desc:'A random summon added directly to your hand.'},
@@ -821,7 +726,7 @@ function openTileDetail(tilePos) {
         flavor:'The land itself remembers what it is to be whole.',
         body:'There are places in this arena where the ground hums with restorative energy, where wounded summons instinctively pull toward and where even a brief rest can undo hours of punishment. Summoners who discover these springs quickly learn to route their movements through them.',
         callout:'Land here to heal your entire army for 10 Mana.',
-        calloutBody:'All stationed summons and all hand summons are healed +10 HP each, up to their max HP. Can be used multiple times in a row. Each use costs 10 Mana. Skip to move on without paying.',
+        calloutBody:'All stationed summons and all hand summons are healed +25 HP each, up to their max HP. Can be used multiple times in a row. Each use costs 10 Mana. Skip to move on without paying.',
       },
     };
     SPECIAL.well = SPECIAL.start;
@@ -1115,7 +1020,7 @@ function ringSetFollow(on) {
 }
 // Forgiving input: anywhere in the ring band picks the nearest tile by angle; drag scrubs.
 // v0.5.40: UI tick when a tile is picked on the mini board (tap, drag-scrub or arrows). Small pool so fast scrubs don't cut each other off.
-const _uiTickPool = [0, 1, 2].map(() => { const a = new Audio('/audio/ui-tick.mp3'); a.preload = 'auto'; return a; });
+const _uiTickPool = [0, 1, 2].map(() => { const a = new SgSound('/audio/ui-tick.mp3'); a.preload = 'auto'; return a; });
 let _uiTickI = 0, _uiTickAt = 0;
 function _uiTick() {
   const L = _sfxLvl(); if (L <= 0) return;

@@ -1,27 +1,11 @@
-// board-battle.js v0.8.35 (2026-12-08: staggered — ability callouts show with the strike they belong to (lastBattle.effects[].strike), the rest after the fight) · v0.8.29 (2026-12-08: staggered — the fight screen opens on Attack and every strike, the first too, waits for its round's dice) · v0.8.26 (2026-12-08: the "Ann rolls defense…" pill sits under the cards, clear of them) · v0.8.25 (2026-12-08: STAGGERED REVEAL — when lb.reveal matches G.battleReveal the fight plays one strike per round from lb.strikes and waits between strikes for the next two dice ("Ann rolls defense…"); tap-to-skip is off until the last round) · v0.8.10 (2026-11-28: type callouts read Strong / Weak, no multiplier) · v0.8.9 (2026-11-28: the damage number shows the REAL hit (lastBattle.atkDmgRaw / defDmgRaw); HP bars still use the capped value) · v0.8.8 (2026-11-28: OVERKILL! under the damage number when server v1.0.179 flags a hit ≥ 2× the target's HP; damage is capped at its HP) · v0.6.99 (2026-11-15): _bdStrike hooks for 3D battle dice callouts (no-op unless board-battledice3d.js is loaded). board-battle.js: split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
+// board-battle.js v0.8.58 (2026-12-26: OVERKILL blast and shield block, with INKFX) · v0.8.56 (hits by card art) · v0.8.35 (2026-12-08: staggered — ability callouts show with the strike they belong to (lastBattle.effects[].strike), the rest after the fight) · v0.8.29 (2026-12-08: staggered — the fight screen opens on Attack and every strike, the first too, waits for its round's dice) · v0.8.26 (2026-12-08: the "Ann rolls defense…" pill sits under the cards, clear of them) · v0.8.25 (2026-12-08: STAGGERED REVEAL — when lb.reveal matches G.battleReveal the fight plays one strike per round from lb.strikes and waits between strikes for the next two dice ("Ann rolls defense…"); tap-to-skip is off until the last round) · v0.8.10 (2026-11-28: type callouts read Strong / Weak, no multiplier) · v0.8.9 (2026-11-28: the damage number shows the REAL hit (lastBattle.atkDmgRaw / defDmgRaw); HP bars still use the capped value) · v0.8.8 (2026-11-28: OVERKILL! under the damage number when server v1.0.179 flags a hit ≥ 2× the target's HP; damage is capped at its HP) · v0.6.99 (2026-11-15): _bdStrike hooks for 3D battle dice callouts (no-op unless board-battledice3d.js is loaded). board-battle.js: split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
 // ─── Battle hit animation helpers ───────────────────────────────────────────────────────────
 
-function playCardHitAnim(cardEl, animFile) {
+function playCardHitAnim(cardEl, animFile, o) {   // v0.8.56: o = { m, dir, dmg } for the hits by card art (drawHit, common.js)
   if (!cardEl || !animFile || typeof lottie === 'undefined') return;
-  // Play matching SFX
-  if      (animFile === 'Hit_Slash') _playSfx(_sfxHitSlash);
-  else if (animFile === 'Hit_Magic') _playSfx(_sfxHitMagic);
-  else if (animFile === 'Hit_Claw')  _playSfx(_sfxHitClaw);
-  const container = document.createElement('div');
-  container.style.cssText = 'position:absolute;width:330px;height:330px;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:30;filter:brightness(0) invert(1);';
-  cardEl.style.position = 'relative';
-  cardEl.appendChild(container);
-  const anim = lottie.loadAnimation({
-    container,
-    renderer: 'svg',
-    loop: false,
-    autoplay: true,
-    path: `/animations/${animFile}.json`
-  });
-  anim.addEventListener('complete', () => {
-    anim.destroy();
-    container.remove();
-  });
+  const snd = hitSound(animFile);   // matching SFX
+  _playSfx(snd === 'Slash' ? _sfxHitSlash : snd === 'Claw' ? _sfxHitClaw : _sfxHitMagic);
+  drawHit(cardEl, animFile, 330, o);
 }
 // ────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -101,6 +85,21 @@ const BATTLE_STAGE = {
   fxFollow: false,     // side: the winner's callouts travel with it when it steps to the middle (off: they hold the stalemate layout)
 };
 // v0.6.97: where each side's callout column sits
+// v0.8.49: a long callout list used to run into the thrown dice under it. When a column would reach them it goes compact
+// (one-line dice rows, tighter boxes), and only if that isn't enough it scales down a little.
+function _bfxFit(overlay) {
+  if (BATTLE_STAGE.fxPlace !== 'side') return;
+  [['#baAttFx', '#baAttCard', 'fAttY'], ['#baDefFx', '#baDefCard', 'fDefY']].forEach(([cs, ks, dy]) => {
+    const col = overlay.querySelector(cs), card = overlay.querySelector(ks); if (!col || !card) return;
+    const D = typeof DICE3D !== 'undefined' ? DICE3D : { size: 58, fAttY: 220, fDefY: 230 };
+    const room = card.offsetTop + card.offsetHeight / 2 + (D[dy] || 220) - (D.size || 58) / 2 - 14 - col.offsetTop;
+    col.classList.remove('tight'); col.style.zoom = BATTLE_STAGE.fxScale || 1;
+    if (col.offsetHeight <= room) return;
+    col.classList.add('tight');
+    const h = col.offsetHeight; if (h > room) col.style.zoom = Math.max(.72, room / h) * (BATTLE_STAGE.fxScale || 1);
+  });
+}
+window._bfxFit = _bfxFit;
 function _bsFxStyle(side, ring) {
   const S = BATTLE_STAGE, z = S.fxScale && S.fxScale !== 1 ? `zoom:${S.fxScale};` : '';
   if (S.fxPlace === 'side') {
@@ -176,7 +175,9 @@ async function runBattleAnimation(lb, attPlayer, defPlayer, overlay) {
     const w = _rvP(_rv.streak.idx), big = _rv.streak.n >= 5;
     _rvLines.push(`<div style="font:${big ? '700 .28em Cinzel,serif' : '600 .24em Inter,sans-serif'};letter-spacing:${big ? '.1em' : '.06em'};${big ? 'text-transform:uppercase;' : ''}color:${big ? '#ffb347' : '#e6e2f5'};text-shadow:${big ? '0 0 16px #ff8a1f99,' : ''}0 2px 4px rgba(0,0,0,.8);margin-top:.35em">🔥 ${big ? `Unstoppable · <span style="color:${w.color}">${w.name}</span> · ${_rv.streak.n} in a row` : `<span style="color:${w.color}">${w.name}</span> is on a streak · ${_rv.streak.n} wins`}</div>`);
   }
-  const _rvHtml = _rvLines.slice(0, 2).join('');
+  // v0.8.53: Crown Bounty (server v1.0.278) — its own gold line, above the Rivalry lines
+  const _cb = lb.bounty, _cbHtml = _cb ? `<div class="crown-bounty" style="font:700 .3em Cinzel,serif;letter-spacing:.1em;text-transform:uppercase;color:#ffd77a;text-shadow:0 0 16px #ffd77a66,0 2px 4px rgba(0,0,0,.8);margin-top:.4em;white-space:nowrap">Crown Bounty <span style="font-family:Inter,sans-serif;letter-spacing:.02em">+${_cb.mana}✦</span></div>` : '';
+  const _rvHtml = _cbHtml + _rvLines.slice(0, _cb && _rv.denied ? 1 : 2).join('');   // Denied + jab is tall: one Rivalry line with a bounty
   const _grudgeFight = !!(_rv.revenge || _rv.denied);
   const S = BATTLE_STAGE, ring = S.mode === 'ring';
   const effLabel = lb.attM && lb.defM ? (TYPE_STRONG[lb.attM.type]===lb.defM.type ? 'Strong!' : TYPE_WEAK[lb.attM.type]===lb.defM.type ? 'Weak' : '') : '';
@@ -234,7 +235,9 @@ async function runBattleAnimation(lb, attPlayer, defPlayer, overlay) {
     col.insertAdjacentHTML('beforeend', battleFxRow(e));
     const el = col.lastElementChild;
     if (animate && el) { el.animate([{opacity:0,transform:'translateY(8px) scale(.96)'},{opacity:1,transform:'none'}],{duration:260,easing:'ease-out'}); (typeof sfxSample === 'function') && sfxSample('callout', { gap: 200, vol: 0.8 }); }   // v0.6.92
+    _bfxAfter();
   }
+  function _bfxAfter() { try { window._bfxFit && _bfxFit(overlay); } catch (e) {} }   // v0.8.49
   function showAllFx() { while (fxShown < fxList.length) showFx(fxList[fxShown++], false); }
 
   let skipped = false;
@@ -418,7 +421,7 @@ async function runBattleAnimation(lb, attPlayer, defPlayer, overlay) {
         { opacity: 0, transform: 'translate(-50%,-50%) rotate(-9deg) scale(1.05)' }
       ], { duration: T(1150), easing: 'ease-out', fill: 'forwards' }).finished.then(() => d.remove()).catch(() => d.remove());
     }
-    async function strike(from, to, dmg, toHpAfter) {
+    async function strike(from, to, dmg, toHpAfter, i, last) {   // v0.8.58: i = which strike, last = OVERKILL can show on it
       const dir = from.dir, f = hitF(dmg), L = S.lungePx * f;
       const total = S.windupMs + S.lungeMs + S.hitStopMs + S.recoverMs;
       const o1 = S.windupMs / total, o2 = (S.windupMs + S.lungeMs) / total, o3 = (S.windupMs + S.lungeMs + S.hitStopMs) / total;
@@ -434,7 +437,7 @@ async function runBattleAnimation(lb, attPlayer, defPlayer, overlay) {
       await W(S.windupMs + S.lungeMs); if (skipped) return;
       // contact: everything holds for hitStopMs
       shock(from === A ? 'rgba(255,180,60,.75)' : 'rgba(100,140,255,.75)');
-      playCardHitAnim(to.card, getHitAnim(from.m));
+      playCardHitAnim(to.card, getHitAnim(from.m), { m: from.m, dir, dmg, over: last !== false && lb.overkill && lb.overkill[from === A ? 'att' : 'def'], shield: strikeShield(lb, to === A ? 'att' : 'def', i) });
       if (f >= 1.25) (typeof sfxSample === 'function') && sfxSample('hitHeavy', { gap: 600 });   // v0.6.92: heavy layer on big hits (35+ damage)
       if (S.flash) to.card.animate([{ filter: 'brightness(3.2) saturate(0)' }, { filter: 'brightness(3.2) saturate(0)', offset: Math.min(.6, S.hitStopMs / (S.hitStopMs + 160)) }, { filter: 'brightness(1) saturate(1)' }], { duration: T(S.hitStopMs + 160), easing: 'ease-out' });
       stampType(from, to);
@@ -531,7 +534,7 @@ async function runBattleAnimation(lb, attPlayer, defPlayer, overlay) {
         try { if (window._bdStrike) _bdStrike(overlay, rec.flurry ? 'flurry' : (from === A ? 'att' : 'def')); } catch (e) {}
         for (const e of fxList) if (e && (e.strike === i || (i === 0 && e.strike == null))) { showFx(e, true); await W(260); if (skipped) return; }   // v0.8.35: abilities show with the strike they change (Piercing Light, Charm, Home Ground…)
         try { const el = to.dmgEl, tn = el && el.firstChild; if (tn && tn.nodeType === 3) tn.nodeValue = '-' + dmg; if (el && rec !== strikes[strikes.length - 1][4]) { const ok = el.querySelector('div'); if (ok) ok.style.display = 'none'; } else if (el) { const ok = el.querySelector('div'); if (ok) ok.style.display = ''; } } catch (e) {}
-        await strike(from, to, dmg, hpAfter); if (skipped) return;
+        await strike(from, to, dmg, hpAfter, i, i === strikes.length - 1); if (skipped) return;
       }
       await rvGate(Infinity); if (skipped) return;
     } else
@@ -577,7 +580,7 @@ async function runBattleAnimation(lb, attPlayer, defPlayer, overlay) {
       {transform:'translateX(0) scale(1)'}
     ],{duration:330,easing:'ease'});
     shock('rgba(100,140,255,.75)');
-    setTimeout(()=>{ if (!skipped){ shake(attCard,1); floatDmg(attDmg); playCardHitAnim(attCard, getHitAnim(lb.defM)); } },130);
+    setTimeout(()=>{ if (!skipped){ shake(attCard,1); floatDmg(attDmg); playCardHitAnim(attCard, getHitAnim(lb.defM), { m: lb.defM, dir: -1 }); } },130);
     // HP bar: attacker takes damage from Stormtalon's pre-emptive (defDmg)
     setTimeout(()=>{ if (!skipped) animateHpBar(attCard, lb.attM, lb.attM.hp); }, 320);
   } else {
@@ -588,7 +591,7 @@ async function runBattleAnimation(lb, attPlayer, defPlayer, overlay) {
       {transform:'translateX(0) scale(1)'}
     ],{duration:330,easing:'ease'});
     shock('rgba(255,180,60,.75)');
-    setTimeout(()=>{ if (!skipped){ shake(defCard,-1); floatDmg(defDmg); playCardHitAnim(defCard, getHitAnim(lb.attM)); } },130);
+    setTimeout(()=>{ if (!skipped){ shake(defCard,-1); floatDmg(defDmg); playCardHitAnim(defCard, getHitAnim(lb.attM), { m: lb.attM, dir: 1 }); } },130);
     // HP bar: defender takes atkDmg — if counter exists it survives to hasCounter HP, else final HP
     const defHpAfterBeat2 = hasCounter ? lb.defM.hp : lb.defM.hp;
     setTimeout(()=>{ if (!skipped) animateHpBar(defCard, lb.defM, defHpAfterBeat2); }, 320);
@@ -606,7 +609,7 @@ async function runBattleAnimation(lb, attPlayer, defPlayer, overlay) {
         {transform:'translateX(0) scale(1)'}
       ],{duration:330,easing:'ease'});
       shock('rgba(255,180,60,.75)');
-      setTimeout(()=>{ if (!skipped){ shake(defCard,-1); floatDmg(defDmg); playCardHitAnim(defCard, getHitAnim(lb.attM)); } },130);
+      setTimeout(()=>{ if (!skipped){ shake(defCard,-1); floatDmg(defDmg); playCardHitAnim(defCard, getHitAnim(lb.attM), { m: lb.attM, dir: 1 }); } },130);
       setTimeout(()=>{ if (!skipped) animateHpBar(defCard, lb.defM, lb.defM.hp); }, 320);
     } else {
       // Normal: defender counter — attacker takes defDmg
@@ -616,7 +619,7 @@ async function runBattleAnimation(lb, attPlayer, defPlayer, overlay) {
         {transform:'translateX(0) scale(1)'}
       ],{duration:330,easing:'ease'});
       shock('rgba(100,140,255,.75)');
-      setTimeout(()=>{ if (!skipped){ shake(attCard,1); floatDmg(attDmg); playCardHitAnim(attCard, getHitAnim(lb.defM)); } },130);
+      setTimeout(()=>{ if (!skipped){ shake(attCard,1); floatDmg(attDmg); playCardHitAnim(attCard, getHitAnim(lb.defM), { m: lb.defM, dir: -1 }); } },130);
       setTimeout(()=>{ if (!skipped) animateHpBar(attCard, lb.attM, lb.attM.hp); }, 320);
     }
     await wait(390); if (skipped) return;
@@ -726,7 +729,7 @@ function runRoundTally(tally, boardArea, onDone) {
 
   function playSound(file) {
     const L = _sfxLvl(); if (L <= 0) return;
-    try { const a = new Audio('/audio/' + file); a.volume = 0.6 * L; a.play().catch(() => {}); } catch(e) {}
+    try { const a = new SgSound('/audio/' + file); a.volume = 0.6 * L; a.play().catch(() => {}); } catch(e) {}
   }
 
   // getBoundingClientRect() returns screen (post-scale) coords, but overlay children use

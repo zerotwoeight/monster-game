@@ -44,12 +44,13 @@ let _bgMuted = _musicLvl() <= 0;
 const MUSIC_BASE = 0.15;
 function _musicTarget() { return MUSIC_BASE * _musicLvl(); }
 // ─── Hit / UI SFX ───────────────────────────────────────────────────────────────────────────
-const _sfxTitle      = new Audio('/audio/title-sound.mp3');   _sfxTitle._base      = 0.6;
-const _sfxHitSlash   = new Audio('/audio/Hit-Slash.mp3');     _sfxHitSlash._base   = 0.5;
-const _sfxHitMagic   = new Audio('/audio/Hit-Magic.mp3');     _sfxHitMagic._base   = 0.5;
-const _sfxHitClaw    = new Audio('/audio/Hit-Claw.mp3');      _sfxHitClaw._base    = 0.5;
+const _sfxTitle      = new SgSound('/audio/title-sound.mp3');   _sfxTitle._base      = 0.6;
+const _sfxHitSlash   = new SgSound('/audio/Hit-Slash.mp3');     _sfxHitSlash._base   = 0.5;
+const _sfxHitMagic   = new SgSound('/audio/Hit-Magic.mp3');     _sfxHitMagic._base   = 0.5;
+const _sfxHitClaw    = new SgSound('/audio/Hit-Claw.mp3');      _sfxHitClaw._base    = 0.5;
+[_sfxHitSlash, _sfxHitMagic, _sfxHitClaw].forEach(a => { a.preload = 'auto'; });
 // v0.6.02: dice-roll.mp3 is a pack of 9 separate roll takes — play one at random, then stop
-const _sfxDice = new Audio('/audio/dice-roll.mp3'); _sfxDice._base = 0.7; _sfxDice.preload = 'auto';
+const _sfxDice = new SgSound('/audio/dice-roll.mp3'); _sfxDice._base = 0.7; _sfxDice.preload = 'auto';
 const DICE_TAKES = [[0.12,1.0],[1.52,2.2],[3.02,3.7],[4.42,5.1],[5.52,6.15],[6.82,7.55],[8.37,9.1],[9.47,10.25],[10.67,11.3]];
 let _diceStopT = null, _diceLast = -1;
 function _playDiceRoll() {
@@ -76,7 +77,7 @@ function _playSfx(audio) {
 // Clips: /audio/voices/<id>_line.mp3 (spoken) or <id>_sfx.mp3 (creature sound). Line wins when both exist.
 // Rules: one voice at a time (new stops old) · 3.5 s cooldown per monster · music ducks while it plays.
 const VOICE_HAS_LINE = new Set(['ancient_oak','arcane_arbiter','arch_mage','ardent_saint','briar_sprite','cursed_revenant','dawn_striker','dawnguard','death_knight','demon_lord','dusk_blade','field_medic','grave_specter','grove_warden','high_paladin','luminar_operative','mana_weaver','pack_hunter','plague_herald','radiant_lancer','rune_priestess','runic_duelist','shade_walker','shadow_paladin','solar_knight','sorcerer','spell_wraith','succubus','sunfire_herald','thornling','verdant_sorcerer','void_reaper','weapon_smith','world_tree']);   // v0.6.24: Hex Stalker sound-only
-const VOICE_HAS_SFX = new Set(['bone_wraith','cursed_revenant','feral_striker','forge','hex_stalker','iron_hide','mana_refinery','moss_golem','nightshard','razorclaw','red_dragon','spell_wraith','stoneback','stormtalon','umbral_stalker','vine_stalker','void_reaper','void_sentinel']);   // v0.6.23: battles prefer the creature sound
+const VOICE_HAS_SFX = new Set(['bone_wraith','cursed_revenant','feral_striker','forge','hex_stalker','iron_hide','mana_refinery','moss_golem','nightshard','razorclaw','red_dragon','shade_walker','spell_wraith','stoneback','stormtalon','umbral_stalker','vine_stalker','void_reaper','void_sentinel']);   // v0.6.23: battles prefer the creature sound · v0.8.43: shade_walker added (Draugr sound in battles, line elsewhere)
 const VOICE_COOLDOWN_MS = 3500, VOICE_DUCK = 0.35;
 let _voiceCur = null;
 const _voiceLast = {};
@@ -90,7 +91,7 @@ function _playVoice(id, moment) {
   if (_voiceCur) { try { _voiceCur.pause(); } catch (e) {} }
   // v0.6.23: battle moments use the sound when a monster has both; everything else prefers the line
   const useSfx = String(moment).startsWith('battle') ? VOICE_HAS_SFX.has(id) : !VOICE_HAS_LINE.has(id);
-  const a = new Audio('/audio/voices/' + id + (useSfx ? '_sfx' : '_line') + '.mp3');
+  const a = new SgSound('/audio/voices/' + id + (useSfx ? '_sfx' : '_line') + '.mp3');
   a.volume = Math.min(1, (moment === 'temple' ? 1 : 0.85) * L);
   _voiceCur = a;
   if (!_bgMuted) { const d = _musicTarget() * VOICE_DUCK; _bgAudio.volume = d; _bgFinal.volume = d; }
@@ -108,7 +109,7 @@ _bgAudio.addEventListener('ended', function() {
 });
 
 // ── Round callout + game-over audio ───────────────────────────────────────
-const _sfxWarnSting = new Audio('/audio/Warning-Sting.mp3'); _sfxWarnSting._base = 0.7; _sfxWarnSting.volume = 0.7 * _sfxLvl();
+const _sfxWarnSting = new SgSound('/audio/Warning-Sting.mp3'); _sfxWarnSting._base = 0.7; _sfxWarnSting.preload = 'auto'; _sfxWarnSting.volume = 0.7 * _sfxLvl();
 const _bgFinal = new Audio(); _bgFinal.preload = 'none'; _bgFinal.src = '/audio/final-round.mp3';   // v0.8.41: not fetched until One Round Left (or a play())
 _bgFinal.loop = true; _bgFinal.volume = _musicTarget();
 let _musicTrack = 'main'; // v0.5.05: which music track should be playing ('main' | 'final' | null)
@@ -159,13 +160,13 @@ function _fireRoundCallout(type) {
     document.getElementById('rco-icon').style.display = '';
     document.getElementById('rco-icon').textContent  = '⚠️';
     document.getElementById('rco-title').textContent = 'PENULTIMATE ROUND';
-    document.getElementById('rco-sub').textContent   = 'One more round after this!';
+    document.getElementById('rco-sub').textContent   = 'Double Stakes: battle Mana ×2';
   } else {
     ov.className = 'visible final';
     document.getElementById('rco-bg').style.display  = 'flex';
     document.getElementById('rco-icon').style.display = 'none';
     document.getElementById('rco-title').textContent = 'FINAL ROUND';
-    document.getElementById('rco-sub').textContent   = 'This is the last round!';
+    document.getElementById('rco-sub').textContent   = 'Double Stakes. No retreat.';
   }
   _playSfx(_sfxWarnSting);
   if (type !== 'final') { try { _bgFinal.preload = 'auto'; _bgFinal.load(); } catch (e) {} }   // v0.8.41: start fetching the final-round music a round early
@@ -175,8 +176,8 @@ function _fireRoundCallout(type) {
   if (window.SGMoments) {
     ov.className = '';                                   // old text overlay stays hidden
     holdMs = type === 'final' ? 4500 : 3500;
-    if (type === 'final') SGMoments.final(holdMs, 'This is the last round');
-    else SGMoments.penultimate(holdMs, 'One more round after this');
+    if (type === 'final') SGMoments.final(holdMs, 'Double Stakes · No Retreat');   // v0.8.54
+    else SGMoments.penultimate(holdMs, 'Double Stakes · Battle Mana ×2');
     setTimeout(() => send('round_callout_complete'), holdMs + 450);
     return;
   }
@@ -199,7 +200,9 @@ function _fireGameOverWhenClear() {
     _fireGameOverFanfare();
   })();
 }
-function _showStandings() { window._goWaiting = false; document.querySelectorAll('.winners-overlay').forEach(w => { w.style.visibility = ''; }); }
+function _showStandings() { window._goWaiting = false;
+  try { if (G && G.phase === 'game_over' && !(typeof isSpectator !== 'undefined' && isSpectator)) send('standings_shown'); } catch (e) {}   // v0.8.48: phones wait for this before they name the winner
+  document.querySelectorAll('.winners-overlay').forEach(w => { w.style.visibility = ''; }); }
 function _fireGameOverFanfare() {
   document.querySelectorAll('img[data-late-src]').forEach(i => { if (!i.getAttribute('src')) i.src = i.dataset.lateSrc; });   // v0.8.41: GameOver art loads only now
   setTimeout(_showStandings, 9000);   // v0.7.3: watchdog — never leave the standings hidden
@@ -260,8 +263,6 @@ function _applyAudio() {
     else btn.textContent = off ? '🔇' : '⚙';
   }
 }
-// Kept for any old callers — now opens the settings panel
-function toggleMute() { openAudioSettings(); }
 
 function openAudioSettings() {
   let ov = document.getElementById('audio-settings-overlay');
@@ -319,14 +320,11 @@ function _ausRefresh(key) {
   if (b) { b.textContent = m ? '🔇' : '🔊'; b.classList.toggle('on', m); }
   if (r) r.style.opacity = m ? '.4' : '';
 }
-function _ausTest() { SFX.unlock(); _playSfx(_sfxHitMagic); }
+function _ausTest() { SGAudio.unlock(); _playSfx(_sfxHitMagic); }
 
 // Start music on first user interaction (browser autoplay policy)
 document.addEventListener('click', () => {
   _startBgMusic();
-  // Prime _sfxWarnSting so future non-gesture plays (WebSocket handlers) work
-  _sfxWarnSting.volume = 0;
-  _sfxWarnSting.play().then(() => { _sfxWarnSting.pause(); _sfxWarnSting.currentTime = 0; _sfxWarnSting.volume = _sfxWarnSting._base * _sfxLvl(); }).catch(() => {});
 }, { once: true });
 // Also try immediately (works if page was navigated to with user gesture)
 window.addEventListener('load', () => { setTimeout(_startBgMusic, 500); });
@@ -335,3 +333,11 @@ window.addEventListener('load', () => { setTimeout(_startBgMusic, 500); });
 // In embed mode (desktop layout iframe), hide the floating conn-chip — it would float over the board
 if (isEmbed) { const _ec = document.getElementById('conn-chip'); if (_ec) _ec.style.display = 'none'; }
 connect();
+
+// A state that arrives while a roll, hop or income tally is playing is applied afterwards without the phase checks in board-core.js.
+// The round callout (and Game Over) then never started, and since the server waits for round_callout_complete the game stood still.
+function _lateMoments() {
+  if (!G || boardRollAnimating || _tallyRunning) return;
+  if (G.phase === 'resolve:round_callout' && _roundCalloutTriggered !== G.roundCallout) { _roundCalloutTriggered = G.roundCallout; _fireRoundCallout(G.roundCallout); }
+  else if (G.phase === 'game_over' && !_goFanfareTriggered) { _goFanfareTriggered = true; _fireGameOverWhenClear(); }
+}

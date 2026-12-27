@@ -1,30 +1,27 @@
 // v0.8.21: Sanctioned line notes chosen costs must leave 1✦ (server v1.0.229). // v0.8.10: v3 type = ±3 ATK, wheel wording Strong / Weak. v0.8.8: v3 type = ±2 ATK; Guardians 150 HP. v0.8.7 (board v0.8.7): Battles page follows the lobby Battle Rules (v1 / v3)
-const _rr3 = () => !(typeof G !== 'undefined' && G && G.battleRules === 'v1');
 const RR_BATTLE_REST = [
     ['🔄', 'If the defender survives, it <b>counter-strikes</b>.'],
     ['🏰', '<b>Home ground</b>: a defender on its own element gets +15% ATK and DEF. On a tile that beats it, −15% DEF.'],
     ['✦', '<b>Mana</b>: attacker wins +4✦ (defender −4✦). Attacker loses or both fall: attacker −8✦, defender +4✦.'],
+    ['👑', '<b>Crown Bounty</b>: from round 3, with 3 or more players, beating the leader pays an extra +8✦, attacking or defending.'],
     ['🤝', '<b>Stalemate</b>: both survive. Attacker −4✦, defender +4✦.'],
     ['⚔', '<b>Contest</b>: start your turn on a tile with someone else\'s summon (you lost or stalemated there, or it was taken)? Contest it for free (your turn ends after the fight) or skip for free.'] ];
 
 // ─── v0.6.52 (U3): Rules recap on the shared screen. 📜 Rules in the top bar or R; ← → to page, Esc to close ───
-const RR_T = { Light:'#d4a937', Dark:'#5b4a8a', Arcane:'#3f6fd1', Undead:'#5f8a7a', Beast:'#b86a2c', Nature:'#3f8f4a' };
 const RR_PAGES = [
   { k: 'On your turn', t: 'Your Turn', items: [
-    ['✦', '<b>Collect Mana</b> from round 2: 5✦ plus your stationed summons\' Gen, minus 1✦ upkeep per tile. At 150✦ or more, income is halved.'],
-    ['🛒', '<b>Shop</b>: one action only. Buy a summon, sell one from your hand, or skip. Your hand holds 5.'],
+    ['✦', '<b>Collect Mana</b> from round 2: 5✦ plus your stationed summons\' Gen, minus 1✦ upkeep per tile. At 80✦ or more, income is halved.'],
+    ['🛒', '<b>Shop</b>: two actions. Buy a summon or sell one from your hand, in any mix, or roll early. Your hand holds 5. The shop has a limited stock of each card: sold cards go back, destroyed ones are gone.'],
     ['🎲', '<b>Roll</b> two dice, then pick one of three landing tiles: the roll, one less, or two less.'],
     ['🃏', '<b>Doubles</b> earn a Wild Card at the end of your turn.'] ] },
   { k: 'Where you land', t: 'Landing', get items() { return [
     ['⚑', '<b>Empty tile</b>: pay the summon\'s deploy fee to station it and claim the tile (Assailant/Vanguard 6✦, Guardian/Ascendant/Support 8✦, Rare 10✦).'],
-    ['🏠', `<b>Your tile</b>: swap the summon (deploy fee), heal it (5✦ for ${_rr3() ? 40 : 20} HP), sacrifice it (+15✦), or change the element (18✦).`],
+    ['🏠', `<b>Your tile</b>: swap the summon (deploy fee), heal it (5✦ for 40 HP), sacrifice it (+15✦), or change the element (18✦).`],
     ['⚔', '<b>Enemy tile</b>: battle for it, or retreat for up to 8✦.'],
-    ['💧', `<b>Mana Well</b> +40✦ · <b>Chest</b> random reward · <b>Healing Spring</b> 10✦ heals all your summons +${_rr3() ? 25 : 10} HP · <b>Temple</b> offer a summon (15✦) to receive its element's Ascendant.`] ]; } },
-  { k: 'Fighting', t: 'Battles', get items() { return (typeof G !== 'undefined' && G && G.battleRules === 'v1') ? [   // v0.8.7: v1 / v3 battle rules
-    ['⚔', '<b>Damage</b> = ATK minus DEF, times the type modifier. Minimum 1.'],
-    ['🎲', '<b>Battle dice</b>: each side rolls a black die (the hit you deal, ×0.5 to ×1.5) and a white die (the hit you take, ×1.25 to ×0.6).'], ...RR_BATTLE_REST] : [
+    ['💧', `<b>Mana Well</b> +40✦ · <b>Chest</b> random reward · <b>Healing Spring</b> 10✦ heals all your summons +25 HP · <b>Temple</b> offer a summon (15✦) to receive its element's Ascendant. Only one of each; it returns when destroyed.`] ]; } },
+  { k: 'Fighting', t: 'Battles', items: [
     ['🎲', '<b>Power</b> = your ATK × your black die. <b>Guard</b> = their DEF × their white die. <b>Type</b>: <b>Strong</b> matchup +3 ATK, <b>Weak</b> matchup −3 ATK.'],
-    ['⚔', '<b>Damage</b> = 50 × power ÷ guard. Hit with <b>twice their guard</b> and a 100 HP summon falls in one blow.'], ...RR_BATTLE_REST]; } },
+    ['⚔', '<b>Damage</b> = 50 × power ÷ guard. Hit with <b>twice their guard</b> and a 100 HP summon falls in one blow.'], ...RR_BATTLE_REST] },
   { k: 'Who beats who', t: 'Element Wheel', wheel: true, items: [   // v0.6.53: same wheel as the phone's help sheet
     ['➜', 'Each element is <b>Strong</b> against the next one clockwise.'],
     ['↺', 'It is <b>Weak</b> against the one before it.'],
@@ -32,13 +29,14 @@ const RR_PAGES = [
     ['🏰', 'Defending on its <b>own element</b>: +15% ATK and DEF.'] ] },
   { k: 'Roll doubles', t: 'Wild Cards', items: [
     ['🃏', 'One face-down card from each tier. Buy one blind, then turn it over. Or skip.'],
-    ['⚙', '<b>Iron 5✦</b>: Mend · Stumble · Delay · Jinx · Levy (their shop +50%) · Keen Edge (+25% strike) · Wellspring (+15✦) · Bane Ground (their tile turns against them) · Parry (halve the next hit) · Bargain (half-price shop)'],
-    ['✶', '<b>Arcane 30✦</b>: Ambush · Fortify · Rattle · Poach · Aegis (block the next hit) · Disarm (their next counter does 0) · Sever (their summon goes wild) · Patronage (2 free shops)'],
-    ['👑', '<b>Gilded 60✦</b>: Coup · Plague (−20 HP) · Windfall (×3 income) · Shatter · Flurry (strike twice) · Phoenix Pact (hit 0✦, come back at 30✦)'] ] },
+    ['⚙', '<b>Iron 5✦</b>: Mend · Stumble · Delay · Jinx · Levy (their first buy +50%) · Keen Edge (+25% strike) · Wellspring (+15✦) · Bane Ground (their tile turns against them) · Parry (halve the next hit) · Bargain (first buy half price)'],
+    ['✶', '<b>Arcane 30✦</b>: Ambush · Fortify · Rattle · Poach · Aegis (block the next hit) · Disarm (their next counter does 0) · Sever (their summon goes wild) · Patronage (a free buy in 2 shops)'],
+    ['👑', '<b>Gilded 50✦</b>: Coup · Plague (−40 HP) · Windfall (×3 income) · Shatter · Flurry (strike twice) · Phoenix Pact (hit 0✦, come back at 30✦)'] ] },
   { k: 'Winning and losing', t: 'Sanctioned & Winning', items: [
     ['⛓', '<b>Mana hits 0</b>: you\'re Sanctioned. No income, no shop or roll, but your summons still defend. Costs you choose (buying, claiming, healing...) must leave you at least 1✦.'],
     ['🔮', '<b>Sanction turn</b>: pick a tile. A rival\'s tile gets an Omen. Your own: Wheel of Fortune, Sacrifice, or Redeem (15✦, once) to rejoin.'],
     ['💀', '<b>No tiles</b> at the end of your turn (after round 1): eliminated.'],
+    ['🔥', '<b>Double Stakes</b>: in the last two rounds, battle Mana and the retreat cost double. In the final round there is no retreat.'],
     ['🏆', '<b>Win</b>: most tiles when the round limit ends (Mana breaks ties), or be the last one standing.'] ] },
 ];
 // v0.6.53: the phone help sheet's Element Wheel (player.html buildHelpWheel), drawn larger for the shared screen

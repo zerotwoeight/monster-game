@@ -36,13 +36,11 @@ function typeMultiplier(attacker, defender, nullify = false) {
 // v1.0.128: homeAtk = this strike is by the stationed defender (counter-strike / Stormtalon first strike).
 // On its own element tile it hits with +15% ATK, on top of the +15% DEF it already gets there.
 const HOME_ATK_BONUS = 1.15;
-// v1.0.159: BATTLE DICE (host lobby toggle, on by default). Each player rolls a black die (the hit they deal) and a
+// v1.0.159: BATTLE DICE (always on). Each player rolls a black die (the hit they deal) and a
 // white die (the hit they take). First strike / Flurry = attacker black × defender white; counter-strike and
-// Stormtalon's first strike = defender black × attacker white. Replaces the flat +0 to 3 roll. A 6 stacks with
-// Battle Charm, Ambush and the rest. Tables tuned in /battle-tester.html; set while a battle resolves.
-const DICE_BLACK = [0.5, 0.9, 1.0, 1.1, 1.2, 1.5];     // roll 1 Glancing … 6 Critical
-const DICE_WHITE = [1.25, 1.1, 1.0, 0.9, 0.8, 0.6];    // roll 1 Exposed … 6 Braced (damage taken)
-const BATTLE_DICE_MS = { auto: 12000, show: 1700, bot: 900, wait: 8000, step: 10000, reveal: 4500, land: 2400, ack: 60000, botView: 6000 };   // v1.0.257: botView = result hold when no human is in the fight   // v1.0.247: ack = longest wait for both Got it taps   // v1.0.246: land = beat after a round's last die before the board strikes (phone tumble 1.15 s + total)   // v1.0.239: reveal = longest wait for the board to land round 1's dice   // v1.0.238: step = staggered tap window per die   // tap window · pause to show the dice before the fight (no board) · bot / absent players roll after · v1.0.161: longest wait for the board's "dice settled"
+// Stormtalon's first strike = defender black × attacker white. A 6 stacks with
+// Battle Charm, Ambush and the rest. Formula: _doStrikeV3 below.
+const BATTLE_DICE_MS = { auto: 12000, show: 1700, bot: 900, wait: 8000, step: 10000, reveal: 4500, land: 2400, ack: 60000, botView: 4500 };   // v1.0.274: botView 6 s → 4.5 s   // v1.0.257: botView = result hold when no human is in the fight   // v1.0.247: ack = longest wait for both Got it taps   // v1.0.246: land = beat after a round's last die before the board strikes (phone tumble 1.15 s + total)   // v1.0.239: reveal = longest wait for the board to land round 1's dice   // v1.0.238: step = staggered tap window per die   // tap window · pause to show the dice before the fight (no board) · bot / absent players roll after · v1.0.161: longest wait for the board's "dice settled"
 let _strikeRec = null, _lastCalc = null;   // v1.0.240: _lastCalc = the last v3 strike's {atk, def, dmg} formula amounts   // v1.0.239: [{by:'att'|'def', dmg, attHp, defHp, flurry?}] — each strike of the battle being resolved (staggered reveal)
 let _battleDice = null;   // { ab, aw, db, dw } for the battle being resolved, else null (flat roll)
 function doStrike(attacker, defender, tile, nullify = false, bonusRun = false, monoBuff = false, homeAtk = false, flurry = false) {
@@ -229,8 +227,8 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
   if (defenderM.id === 'high_paladin' && defenderM.abilityData && !defenderM.abilityData.layOnHandsUsed && defenderM.maxHp > 0) {
     const threshold30 = Math.floor(defenderM.maxHp * 0.30);
     if (defenderM.hp <= threshold30 && defenderM.hp > 0) {
-      const healed = Math.min(30, defenderM.maxHp - defenderM.hp);
-      defenderM.hp = Math.min(defenderM.maxHp, defenderM.hp + 30);
+      const healed = Math.min(ABILITY.layOnHands, defenderM.maxHp - defenderM.hp);
+      defenderM.hp = Math.min(defenderM.maxHp, defenderM.hp + ABILITY.layOnHands);
       defenderM.abilityData.layOnHandsUsed = true;
       log(`✝️ Lay on Hands: High Paladin heals ${healed} HP (triggered below 30% HP, now ${defenderM.hp}/${defenderM.maxHp})`);
       fxM(defenderM, 'Lay on Hands', `Healed ${healed} HP below 30%`, `+${healed} HP`, 'good');
@@ -240,8 +238,8 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
   if (attackerM.id === 'high_paladin' && attackerM.abilityData && !attackerM.abilityData.layOnHandsUsed && attackerM.maxHp > 0) {
     const threshold30 = Math.floor(attackerM.maxHp * 0.30);
     if (attackerM.hp <= threshold30 && attackerM.hp > 0) {
-      const healed = Math.min(30, attackerM.maxHp - attackerM.hp);
-      attackerM.hp = Math.min(attackerM.maxHp, attackerM.hp + 30);
+      const healed = Math.min(ABILITY.layOnHands, attackerM.maxHp - attackerM.hp);
+      attackerM.hp = Math.min(attackerM.maxHp, attackerM.hp + ABILITY.layOnHands);
       attackerM.abilityData.layOnHandsUsed = true;
       log(`✝️ Lay on Hands: High Paladin heals ${healed} HP (triggered below 30% HP, now ${attackerM.hp}/${attackerM.maxHp})`);
       fxM(attackerM, 'Lay on Hands', `Healed ${healed} HP below 30%`, `+${healed} HP`, 'good');
@@ -331,8 +329,8 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
     if (attackerM.id === 'high_paladin' && attackerM.abilityData && !attackerM.abilityData.layOnHandsUsed && attackerM.maxHp > 0) {
       const threshold30 = Math.floor(attackerM.maxHp * 0.30);
       if (attackerM.hp <= threshold30 && attackerM.hp > 0) {
-        const healed = Math.min(30, attackerM.maxHp - attackerM.hp);
-        attackerM.hp = Math.min(attackerM.maxHp, attackerM.hp + 30);
+        const healed = Math.min(ABILITY.layOnHands, attackerM.maxHp - attackerM.hp);
+        attackerM.hp = Math.min(attackerM.maxHp, attackerM.hp + ABILITY.layOnHands);
         attackerM.abilityData.layOnHandsUsed = true;
         log(`✝️ Lay on Hands: High Paladin heals ${healed} HP after counter (now ${attackerM.hp}/${attackerM.maxHp})`);
         fxM(attackerM, 'Lay on Hands', `Healed ${healed} HP below 30%`, `+${healed} HP`, 'good');
@@ -367,8 +365,8 @@ function resolveBattle(attackerM, defenderM, tile, rattled = false) {
         fxM(defenderM, 'Last Darkness', `HP critical — ATK surged to 9`, `ATK 9`, 'good');
       }
       if (defenderM.id === 'high_paladin' && defenderM.abilityData && !defenderM.abilityData.layOnHandsUsed && defenderM.hp > 0 && defenderM.hp <= Math.floor(defenderM.maxHp * 0.30)) {
-        const healed = Math.min(30, defenderM.maxHp - defenderM.hp);
-        defenderM.hp = Math.min(defenderM.maxHp, defenderM.hp + 30);
+        const healed = Math.min(ABILITY.layOnHands, defenderM.maxHp - defenderM.hp);
+        defenderM.hp = Math.min(defenderM.maxHp, defenderM.hp + ABILITY.layOnHands);
         defenderM.abilityData.layOnHandsUsed = true;
         fxM(defenderM, 'Lay on Hands', `Healed ${healed} HP below 30%`, `+${healed} HP`, 'good');
       }

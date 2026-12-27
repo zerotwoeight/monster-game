@@ -24,7 +24,7 @@ const FORTUNE_INFO = {
    3: { name:'Exaltation', eff:'+30% DEF · +20% counter-strike · holding it pays +8✦ and heals 10 HP' },
   '-1': { name:'Tarnish', eff:'−10% DEF · whoever takes it gets +2✦' },
   '-2': { name:'Blight',  eff:'−20% DEF · whoever takes it gets +4✦' },
-  '-3': { name:'Doom',    eff:'−30% DEF · loses 5 HP every turn · whoever takes it gets +8✦' },
+  '-3': { name:'Doom',    eff:'−30% DEF · loses 10 HP every turn · whoever takes it gets +8✦' },
 };
 function _fortuneLabel(f) { return f ? `${FORTUNE_INFO[f].name} ${f > 0 ? '+' : '−'}${Math.abs(f)}` : 'Neutral 0'; }
 function _fortuneLadderHTML(f) {
@@ -40,43 +40,18 @@ function _fortuneBlockHTML(t) {
   return `<div class="fb-block ${f > 0 ? 'b' : 'c'}"><div class="sx-lbl" style="color:${f > 0 ? '#e0c07a' : '#ff8a80'}">🎡 Wheel of Fortune · ${_fortuneLabel(f)}</div>
     <div style="font-size:12px;line-height:1.5;color:var(--text-lo)">${FORTUNE_INFO[f].eff}</div></div>`;
 }
-// result screen after your own flip
-let _wheelSeenSeq = null;
-function _maybeWheelResult() {
-  const w = G && G.lastWheel;
-  if (_wheelSeenSeq === null) { _wheelSeenSeq = w ? w.seq : 0; return false; }   // first state after (re)connect: don't replay
-  if (!w) return false;
-  if (w.seq === _wheelSeenSeq || w.playerIdx !== myIdx) { _wheelSeenSeq = w.seq; return false; }
-  _wheelSeenSeq = w.seq;
-  const col = w.upright ? '#e0c07a' : '#ff8a80';
-  const title = w.jackpot ? `JACKPOT +${w.jackpot}✦` : w.upright ? 'BLESSING' : 'CURSE';
-  const sub = w.jackpot
-    ? `Tile ${w.pos} is already at ${_fortuneLabel(w.after)}. The Wheel pays you ${w.jackpot}✦ instead.`
-    : `Tile ${w.pos} is now <b style="color:${w.after ? (w.after > 0 ? '#e0c07a' : '#ff8a80') : 'var(--text)'}">${_fortuneLabel(w.after)}</b>.` + (w.after ? `<br>${FORTUNE_INFO[w.after].eff}` : '<br>The Blessing and Curse cancelled out.');
-  const ov = document.createElement('div');
-  ov.className = 'wr-ov'; ov.id = 'wheel-result';
-  ov.innerHTML = `<div class="wr-card"><div class="wr-in${w.upright ? '' : ' rev'}">
-      <div class="wr-face" style="background-image:url('img/omens/omen-back-wheel.webp')"></div>
-      <div class="wr-face wr-front" style="background-image:url('img/omens/omen-wheel-of-fortune.webp');box-shadow:0 0 0 3px ${col},0 0 40px ${col}88"></div></div></div>
-    <div class="wr-title" style="color:${col}">${title}</div>
-    <div class="wr-sub">${w.upright ? 'Upright' : 'Reversed'} · ${sub}</div>
-    <div style="width:100%;max-width:340px;opacity:0;animation:wrIn .4s 1.6s forwards">${_fortuneLadderHTML(w.after)}</div>
-    <button class="action-btn gold-btn" style="flex:none;width:100%;max-width:340px;opacity:0;animation:wrIn .4s 1.8s forwards" onclick="document.getElementById('wheel-result').remove()">Continue</button>`;
-  document.body.appendChild(ov);
-  return true;
-}
 
 // ─── OMENS (v0.5.37) — mirrors server OMENS ───────────────────────────────────
 const OMEN_INFO = {
   saints_ward:       { name: "Saint's Ward",      kind: 'blessing', desc: '+20% DEF on this tile' },
   kindled_blade:     { name: 'Kindled Blade',     kind: 'blessing', desc: "+20% damage on this summon's next strike" },
-  mercys_touch:      { name: "Mercy's Touch",     kind: 'blessing', desc: 'Heals the summon 15 HP now' },
+  mercys_touch:      { name: "Mercy's Touch",     kind: 'blessing', desc: 'Heals the summon 30 HP now' },
   golden_tithe:      { name: 'Golden Tithe',      kind: 'blessing', desc: "This tile's Gen ×2 at its owner's next income" },
   veil_of_stillness: { name: 'Veil of Stillness', kind: 'blessing', desc: "Can't be attacked: landing here just ends the move" },
-  echoing_hymn:      { name: 'Echoing Hymn',      kind: 'blessing', desc: 'If attacked, the attacker takes 8 damage before the battle' },
+  echoing_hymn:      { name: 'Echoing Hymn',      kind: 'blessing', desc: 'If attacked, the attacker takes 15 damage before the battle' },
   withering_brand:   { name: 'Withering Brand',   kind: 'curse',    desc: '−20% DEF on this tile' },
   hollow_hunger:     { name: 'Hollow Hunger',     kind: 'curse',    desc: "This tile's Gen is 0 at its owner's next income" },
-  bleeding_sigil:    { name: 'Bleeding Sigil',    kind: 'curse',    desc: 'Summon loses 5 HP at the start of each turn (never below 1)' },
+  bleeding_sigil:    { name: 'Bleeding Sigil',    kind: 'curse',    desc: 'Summon loses 10 HP at the start of each turn (never below 1)' },
   shackled_will:     { name: 'Shackled Will',     kind: 'curse',    desc: "This summon's counter-strike deals half damage" },
   toll_of_the_bell:  { name: 'Toll of the Bell',  kind: 'curse',    desc: 'The owner pays 5✦ whenever a rival lands here' },
   betrayers_mark:    { name: "Betrayer's Mark",   kind: 'curse',    desc: 'If the tile is taken, the attacker gets +5✦' },
@@ -401,20 +376,26 @@ function renderWaiting() {
     ? `<span class="wt-dot" style="--p:${cp?.color}"></span><b style="color:${cp?.color}">${cp?.name || '?'}</b><span class="wt-doing">· ${_waitDoing()}</span>`
     : `<button class="wt-back" onclick="ringSetFollow(true)">Looking around · <b style="color:${cp?.color}">follow ${cp?.name || ''}</b></button>`;
 
-  document.getElementById('main-content').innerHTML = `
-    <div class="wc-wrap">
-      <div class="wt-line">${line}<button class="wt-trophy" onclick="openStandings()" aria-label="Standings"><i class="st-ico" style="--ico:url('/img/icons/Trophy.svg')"></i></button></div>
-      ${me && me.sanctioned ? _sanctionStandingHTML(me) : ''}
+  // v0.6.65: most updates change nothing here (or only the turn line), so keep what is on screen and touch only what changed
+  const lineHTML = `${line}<button class="wt-trophy" onclick="openStandings()" aria-label="Standings"><i class="st-ico" style="--ico:url('/img/icons/Trophy.svg')"></i></button>`;
+  const body = `${me && me.sanctioned ? _sanctionStandingHTML(me) : ''}
       ${buildBoardRing(_waitCarouselIdx, false, false, true)}
-      ${synergyBannerHTML()}
+      ${synergyBannerHTML()}`;
+  const mc = document.getElementById('main-content');
+  if (_wait.el && _wait.el.parentNode === mc && _wait.body === body) {
+    if (_wait.line !== lineHTML) { _wait.line = lineHTML; _wait.el.querySelector('.wt-line').innerHTML = lineHTML; }
+    return;
+  }
+  mc.innerHTML = `
+    <div class="wc-wrap">
+      <div class="wt-line">${lineHTML}</div>
+      ${body}
     </div>`;
+  _wait = { el: mc.querySelector(':scope > .wc-wrap'), line: lineHTML, body };
   attachBoardRing();
 }
+let _wait = { el: null, line: '', body: '' };
 
-function moveWaitCarousel(dir) {
-  _waitCarouselIdx = (_waitCarouselIdx + dir + G.board.length) % G.board.length;
-  renderWaiting();
-}
 
 // ─── SHOP ────────────────────────────────────────────────────────────────────
 // v0.6.02: Shop redesign (from /shop-lab.html v1.1). Buy / Sell tabs, cards fanned in an arc with the middle offer
@@ -431,20 +412,21 @@ function _sfReduced() { try { return matchMedia('(prefers-reduced-motion: reduce
 function _sfItems() { return _sf.tab === 'buy' ? (G.shopOffers || []) : myHand; }
 
 function renderShop() {
-  const me = G.players[myIdx];
+  const me = G.players[myIdx], act = G.shop || { used: 0, left: 1, bought: false, last: null };   // v0.6.55: two actions per turn
   // v0.5.51: same shop + same hand + same Mana → leave it alone (keeps the fan where the player left it)
-  const _key = JSON.stringify([G.round, G.currentPlayer, (G.shopOffers||[]).map(m => (m.iid ?? m.id) + ':' + (m.price ?? m.cost)), myHand.map(m => m.iid + ':' + m.hp), me.mana, me.wcShop]);
+  const _key = JSON.stringify([G.round, G.currentPlayer, (G.shopOffers||[]).map(m => (m.iid ?? m.id) + ':' + (m.price ?? m.cost) + ':' + (m.left ?? '')), myHand.map(m => m.iid + ':' + m.hp), me.mana, me.wcShop, G.turnCount, act.used]);
   const _stage = document.getElementById('sf-stage');
   if (_key === _shopRenderKey && _stage && _stage.isConnected) { updateStatusBar(true); return; }
   _shopRenderKey = _key;
   // a new shop visit: Buy tab (Sell if the hand is full), middle card in front
   const turnKey = G.round + ':' + G.turnCount + ':' + G.currentPlayer;
   if (_sf.turn !== turnKey) {
-    _sf.turn = turnKey;
+    _sf.turn = turnKey; _sf.used = 0;
     _shopOpenAt = Date.now();   // v0.6.32: tap guard starts on a new shop visit
     _sf.tab = myHand.length >= 5 ? 'sell' : 'buy';
     _sf.focus = { buy: Math.floor(((G.shopOffers || []).length - 1) / 2), sell: Math.floor((myHand.length - 1) / 2) };
   }
+  if (_sf.used !== act.used) { _sf.used = act.used; _shopOpenAt = Date.now(); _shopSkipArmed = 0; closeCardDetail(); }   // v0.6.55: rest the buttons between the two actions
   _sf.focus.buy = Math.max(0, Math.min((G.shopOffers || []).length - 1, _sf.focus.buy));
   _sf.focus.sell = Math.max(0, Math.min(myHand.length - 1, _sf.focus.sell));
   updateStatusBar(true);
@@ -452,17 +434,17 @@ function renderShop() {
   document.getElementById('main-content').classList.add('no-hand');
 
   // shop modifiers (v0.5.60): one centred pill
-  const sh = me.wcShop, lev = me.wcEffects && me.wcEffects.levy;
+  const sh = !act.bought && me.wcShop, lev = !act.bought && me.wcEffects && me.wcEffects.levy;   // v0.6.55: first buy only
   let modPill = '';
-  if (sh && sh.kind === 'patronage') modPill = `🃏 <b>Patronage</b>: buys are free · ${sh.left} shop${sh.left !== 1 ? 's' : ''} left · skip or sell: +8✦`;
-  else if (sh && lev) modPill = `🃏 <b>Bargain</b> and <b>Levy</b> cancel out · skip or sell: +3✦`;
-  else if (sh) modPill = `🃏 <b>Bargain</b>: half price this shop · skip or sell: +3✦`;
-  else if (lev) modPill = `🃏 <b>Levied</b>: +50% this shop`;
+  if (sh && sh.kind === 'patronage') modPill = `🃏 <b>Patronage</b>: first buy is free · ${sh.left} shop${sh.left !== 1 ? 's' : ''} left · buy nothing: +8✦`;
+  else if (sh && lev) modPill = `🃏 <b>Bargain</b> and <b>Levy</b> cancel out · buy nothing: +3✦`;
+  else if (sh) modPill = `🃏 <b>Bargain</b>: first buy half price · buy nothing: +3✦`;
+  else if (lev) modPill = `🃏 <b>Levied</b>: first buy +50%`;
   const full = myHand.length >= 5;
 
   document.getElementById('main-content').innerHTML = `
     <div class="sf-wrap">
-      <div class="sf-title"><h2>Shop</h2><span>one buy or sell</span></div>
+      <div class="sf-title acts"><h2>Shop</h2><div class="sf-pips">${Array.from({ length: act.used + act.left }, (_, i) => `<i class="${i >= act.left ? 'used' : ''}"></i>`).join('')}</div><span>${act.left} action${act.left === 1 ? '' : 's'} left</span></div>
       <div class="sf-tabs">
         <button class="sf-tab${_sf.tab === 'buy' ? ' on' : ''}" onclick="shopTab('buy')">Buy<span class="sf-n">${(G.shopOffers || []).length}</span></button>
         <button class="sf-tab${_sf.tab === 'sell' ? ' on' : ''}" onclick="shopTab('sell')">Sell<span class="sf-n">${myHand.length}</span></button>
@@ -472,13 +454,13 @@ function renderShop() {
       <div class="sf-count" id="sf-count"></div>
     </div>`;
   document.getElementById('main-content').dataset.sfPill = modPill;
-  document.getElementById('main-content').dataset.sfFull = full ? '1' : '';
+  document.getElementById('main-content').dataset.sfDone = act.last ? (act.last.kind === 'buy' ? `✓ Bought ${act.last.name}` : `✓ Sold ${act.last.name} · +${act.last.amt}✦`) : '';
   _sfBuild();
 
   selectedIid = null;
   const ab = document.getElementById('action-bar');
   ab.classList.add('visible');
-  ab.innerHTML = `<button class="action-btn secondary sf-skip" onclick="if(_shopGuard())return;${sh ? 'shopSkipTap(this)' : "send('skip_shop')"}">${sh ? `Skip · +${sh.kind === 'patronage' ? 8 : 3}✦` : 'Skip'}</button>
+  ab.innerHTML = `<button class="action-btn secondary sf-skip" onclick="if(_shopGuard())return;${sh ? 'shopSkipTap(this)' : "shopSend('skip_shop')"}">${sh ? `Roll · +${sh.kind === 'patronage' ? 8 : 3}✦` : 'Roll ›'}</button>
     <button class="action-btn primary sf-buy" id="sf-buy" onclick="if(_shopGuard())return;_sfQuickAct()"></button>`;
   _sfBtn();
   _shopArm(ab);
@@ -509,11 +491,12 @@ function _sfBuild() {
   const priceOf = (m) => m.price ?? m.cost;
   const full = myHand.length >= 5;
   // state line: the shop modifier pill on Buy, "Hand full" when it matters
-  const pill = mc.dataset.sfPill, lev = me.wcEffects && me.wcEffects.levy && !me.wcShop;
+  const pill = mc.dataset.sfPill, lev = me.wcEffects && me.wcEffects.levy && !me.wcShop;   // levy = red pill
   document.getElementById('sf-state').innerHTML = buy
     ? (full ? `<span class="sf-chip bad">Hand full: sell first</span>` : pill ? `<span class="sf-chip${lev ? ' bad' : ''}">${pill}</span>` : '')
     : '';
-  if (!list.length) { stage.innerHTML = `<div class="sf-empty">${buy ? 'Nothing for sale' : 'Your hand is empty'}</div>`; document.getElementById('sf-count').innerHTML = ''; return; }
+  if (mc.dataset.sfDone && !document.getElementById('sf-state').innerHTML) document.getElementById('sf-state').innerHTML = `<span class="sf-chip ok">${mc.dataset.sfDone}</span>`;
+  if (!list.length) { stage.innerHTML = `<div class="sf-empty">${buy ? (G.poolTotal === 0 ? 'Shop empty · every card is sold' : 'Nothing for sale') : 'Your hand is empty'}</div>`; document.getElementById('sf-count').innerHTML = ''; return; }
   stage.innerHTML = list.map((m, i) => {
     let badge;
     if (!buy) badge = `<span class="sf-badge refund">+${_sellValue(m)}✦</span>`;
@@ -523,7 +506,9 @@ function _sfBuild() {
       else badge = `<span class="sf-badge price">${p !== m.cost ? `<s>${m.cost}</s>` : ''}${p}✦</span>`;
     }
     const dim = buy && (priceOf(m) > me.mana || full);
-    return `<div class="sf-card" data-i="${i}">${renderCard(m, { size: 'full', showCost: false, dim })}${badge}</div>`;
+    // v0.6.46: shop pool — copies left (after this one is bought) — "Last copy" / "N left"
+    const left = buy && m.left != null ? `<span class="sf-badge" style="top:calc(11px + 13px*var(--sfz,1));background:${m.left <= 1 ? '#8e2f2f' : 'rgba(20,18,40,.88)'};color:#fff;white-space:nowrap">${m.left <= 1 ? 'Last copy' : m.left + ' left'}</span>` : '';
+    return `<div class="sf-card" data-i="${i}">${renderCard(m, { size: 'full', showCost: false, dim })}${badge}${left}</div>`;
   }).join('');
   stage.querySelectorAll('.sf-card').forEach(c => c.onclick = (e) => {
     e.stopPropagation();
@@ -678,10 +663,13 @@ function _shopArm(ab) {
   });
 }
 
+// v0.6.55: every Shop action says which one it is (0, 1), and the buttons rest until the screen has moved on
+function shopSend(action, d) { _shopOpenAt = Date.now(); send(action, Object.assign({}, d, { n: G.shop ? G.shop.used : undefined })); }
+
 // v0.5.60: skipping with a Bargain / Patronage active takes two taps
 let _shopSkipArmed = 0;
 function shopSkipTap(btn) {
-  if (Date.now() - _shopSkipArmed < 3000) { _shopSkipArmed = 0; send('skip_shop'); return; }
+  if (Date.now() - _shopSkipArmed < 3000) { _shopSkipArmed = 0; shopSend('skip_shop'); return; }
   _shopSkipArmed = Date.now();
   const was = btn.textContent;
   btn.textContent = 'Sure?';   // v0.6.19: short, the Skip button is narrower now
@@ -717,20 +705,31 @@ function _delayNoteHTML() {
       🃏 <b>Delay</b>: your shop was skipped this turn${by ? `<div style="font-style:italic;font-size:12px;color:${by.color || 'var(--text-dim)'};margin-top:2px">courtesy of ${by.name}</div>` : ''}</div>`;
 }
 
+// v0.6.53: Mana Well payoff — the well's art, gold rays and the Mana counting up (the server holds 2.6 s for a player)
+let _wellKey = null;
 function renderWell() {
   const isMyTurn = G.currentPlayer === myIdx;
   updateStatusBar(isMyTurn);
-  updateHandStrip(isMyTurn);
-  document.getElementById('main-content').classList.remove('no-hand');
+  updateHandStrip(false);
+  const mc = document.getElementById('main-content');
+  mc.classList.add('no-hand');
   document.getElementById('action-bar').classList.remove('visible');
-  const name = G.players[G.currentPlayer]?.name || 'Player';
-  document.getElementById('main-content').innerHTML = `
-    <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:16px;padding:32px;text-align:center">
-      <div style="font-size:40px">✦</div>
-      <div style="font-family:Cinzel,serif;font-size:18px;color:var(--gold-glow)">${isMyTurn ? 'Mana Well' : `${name} landed on the Mana Well`}</div>
-      <div style="font-size:14px;color:var(--text-mute)">${isMyTurn ? 'You collected +40 ✦' : '+40 ✦ collected'}</div>
-      <div style="font-size:12px;color:var(--text-mute);margin-top:8px">Continuing…</div>
-    </div>`;
+  const p = G.players[G.currentPlayer] || {}, key = G.turnCount + '|' + G.currentPlayer;
+  if (_wellKey === key && document.getElementById('well-n')) return;   // already counting
+  _wellKey = key;
+  mc.innerHTML = `<div class="hf-wrap own-wrap"><div class="own-title">MANA WELL</div>
+    <div class="hf-stage ch-stage" id="well-stage">${_specialBg('well', 'MANA WELL')}<div class="ch-rays"></div>
+      <div class="ch-rw"><div class="well-n" id="well-n">+0✦</div>${isMyTurn ? `<div class="well-tot">Mana <b id="well-tot">${p.mana - 40}</b></div>` : ''}</div></div>
+    <div class="sf-count hf-count">${isMyTurn ? '<b>+40✦</b> · straight from the well' : `<b style="color:${p.color}">${escHtml(p.name || 'Player')}</b> landed on the Mana Well`}</div></div>`;
+  const n = document.getElementById('well-n'), tot = document.getElementById('well-tot'), red = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (isMyTurn && SFX.chest) SFX.chest();
+  const t0 = performance.now() + 250, ms = red ? 1 : 1000;
+  (function step(now) {
+    if (!n.isConnected) return;
+    const u = Math.max(0, Math.min(1, (now - t0) / ms)), v = Math.round(40 * (1 - Math.pow(1 - u, 2)));
+    n.textContent = `+${v}✦`; if (tot) tot.textContent = p.mana - 40 + v;
+    if (u < 1) requestAnimationFrame(step); else n.classList.add('done');
+  })(performance.now());
 }
 
 // ─── v0.5.30: DICE TRAY — the board's 3D dice (board-fx.js rollDice), sized for the phone ─────────
@@ -744,14 +743,14 @@ const DT = (() => {
   function playRoll() {
     const L = _sfxLvl(); if (L <= 0) return;
     try {
-      if (!snd) { snd = new Audio('/audio/dice-roll.mp3'); snd.preload = 'auto'; }
+      if (!snd) { snd = new SgSound('/audio/dice-roll.mp3'); snd.preload = 'auto'; }
       let k; do { k = Math.floor(Math.random() * TAKES.length); } while (k === lastTake); lastTake = k;
       const [a, b] = TAKES[k];
       clearTimeout(sndT); snd.volume = 0.7 * L; snd.currentTime = a; snd.play().catch(() => {});
       sndT = setTimeout(() => { try { snd.pause(); } catch (e) {} }, (b - a) * 1000 + 120);
     } catch (e) {}
   }
-  function warm() { try { if (!snd) { snd = new Audio('/audio/dice-roll.mp3'); snd.preload = 'auto'; snd.load(); } } catch (e) {} }
+  function warm() { try { if (!snd) { snd = new SgSound('/audio/dice-roll.mp3'); snd.preload = 'auto'; snd.load(); } } catch (e) {} }
   function face(v, t) {
     const f = document.createElement('div'); f.className = 'dt-face'; if (t) f.style.transform = t;
     for (let i = 0; i < 9; i++) { const c = document.createElement('div'); if (PIPS[v].includes(i)) c.className = 'dt-pip'; f.appendChild(c); }
@@ -1025,7 +1024,7 @@ function _landingAction(pos) {
   const names = { start:'Mana Well', well:'Mana Well', chest:'Treasure Chest', temple:'Temple', heal:'Healing Spring', healing:'Healing Spring' };
   const run = () => doChooseLanding(pos);
   if (t.kind !== 'element') return { label:`Land here · ${names[t.kind] || t.label || t.kind}`, kind:'primary', run };
-  if (t.feral && t.summon)  return { label:'Land here · Battle', kind:'battle', hint:`A wild ${t.summon.name} (${t.summon.hp}/${t.summon.maxHp} HP) holds this tile. Win to claim it`, run };   // v0.5.62
+  if (t.feral && t.summon)  return { label:'Land here · Battle', kind:'battle', hint:`A wild ${t.summon.name} (${t.summon.hp}/${t.summon.maxHp} HP) holds this tile. Win to claim it${_stk().noRetreat && myHand.length ? ' · no retreat' : ''}`, run };   // v0.5.62
   if (t.ownerId == null)    return { label:'Land here · Claim', kind:'claim', hint:'Empty tile — you can station a summon here', run };
   if (t.ownerId === myIdx)  return { label:'Land here · Your tile', kind:'primary', hint:'Swap, heal, or change element', run };
   const owner = G.players.find(p => p.idx === t.ownerId);
@@ -1033,7 +1032,7 @@ function _landingAction(pos) {
   if (!m) return { label:'Land here · Enemy tile', kind:'battle', hint:`Owned by ${owner ? owner.name : 'an opponent'}`, run };
   const noHand = myHand.length === 0;
   return { label:'Land here · Battle', kind:'battle',
-    hint: `vs ${m.name} (${m.hp}/${m.maxHp} HP)` + (noHand ? ' — empty hand: 8✦ retreat penalty' : ''), run };
+    hint: `vs ${m.name} (${m.hp}/${m.maxHp} HP)` + (noHand ? ' — empty hand: ' + _stk().retreat + '✦ retreat penalty' : _stk().noRetreat ? ' · no retreat' : ''), run };
 }
 function openLandingDetail(i) {
   const pl = G.pendingLanding;
@@ -1095,7 +1094,7 @@ function renderStalemate() {
     <div class="hf-wrap own-wrap">
       <div class="own-title">CONTEST</div>
       <div class="hf-stage own-stage" id="own-stage"></div>
-      <div class="sf-count hf-count">${line}</div>
+      <div class="sf-count hf-count">${line}${_stakesLine(hasHand)}</div>
     </div>`;
   const sg = document.getElementById('own-stage');
   sg.dataset.ck = key;
@@ -1116,6 +1115,13 @@ function renderStalemate() {
 }
 // v0.6.32: one tap only — after Skip or Contest both buttons lock for this turn
 let _contestLock = -1;
+// v0.6.58: final round — no backing out of a Contest, so the button asks twice
+let _contestArm = 0;
+function _contestArmTap(btn) {
+  if (!_stk().noRetreat || Date.now() - _contestArm < 3000) { _contestArm = 0; return _contestTap(true); }
+  _contestArm = Date.now(); btn.textContent = 'Sure? No retreat';
+  setTimeout(() => { if (_contestArm && Date.now() - _contestArm >= 2990) { _contestArm = 0; const b = document.getElementById('contest-btn'); if (b && _contestLock !== G.turnCount) b.textContent = '⚔️ Contest'; } }, 3000);
+}
 function _contestTap(fight) {
   if (_contestLock === G.turnCount) return;
   _contestLock = G.turnCount;
@@ -1128,7 +1134,7 @@ function _contestBar(hasHand) {
   const off = _contestLock === G.turnCount ? ' disabled style="opacity:.4"' : '';
   ab.innerHTML = hasHand
     ? `<button class="action-btn secondary"${off} onclick="_contestTap(false)">Skip</button>
-       <button class="action-btn primary"${off} onclick="_contestTap(true)">⚔️ Contest</button>`
+       <button class="action-btn primary" id="contest-btn"${off} onclick="_contestArmTap(this)">${_contestArm && Date.now() - _contestArm < 3000 ? 'Sure? No retreat' : '⚔️ Contest'}</button>`
     : `<button class="action-btn primary"${off} onclick="_contestTap(false)">Skip</button>`;
 }
 function _contestDetail() {

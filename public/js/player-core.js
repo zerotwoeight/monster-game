@@ -3,7 +3,6 @@
 // ─── CONSTANTS ─────────────────────────────────────────────────────────────
 const TYPE_WEAK   = {Light:'Nature',Dark:'Arcane',Arcane:'Undead',Undead:'Light',Beast:'Dark',Nature:'Beast'};
 const TYPE_ICON   = {Light:'\uE004',Dark:'\uE005',Arcane:'\uE006' /* v0.7.20 / v0.5.79: Light / Dark / Arcane icons via icons.js (were ✦ ◉ ✶; ✦ is Mana) */,Undead:'\uE002' /* v0.7.18 / v0.5.77: Undead icon via icons.js (was ☠) */,Beast:'\uE001' /* v0.7.17 / v0.5.76: claw icon via icons.js (was ⚔) */,Nature:'\uE003' /* Nature icon via icons.js (was ❧) */};
-const PLAYER_COLORS = ['#e05252','#5ca8e0','#5dc97d','#e0b050','#c07fd8','#60cdc0'];
 
 // ─── AUDIO SETTINGS (v0.5.16) — per-phone, saved in this browser ─────────────
 const AUD = (() => {
@@ -17,14 +16,9 @@ function _sfxLvl()   { return AUD.sfxMute   ? 0 : Math.max(0, Math.min(1, +AUD.s
 
 // ─── SFX (Web Audio API — procedural, no external files) ────────────────────
 const SFX = (() => {
-  let _ctx = null;
   function ctx() {
-    if (!_ctx) _ctx = new (window.AudioContext || window.webkitAudioContext)();
-    if (_ctx.state === 'suspended') _ctx.resume().catch(()=>{});
-    return _ctx;
+    return SGAudio.ctx();   // common.js: one shared context, switched on by any tap
   }
-  document.addEventListener('click',      () => ctx(), {once:true, capture:true});
-  document.addEventListener('touchstart', () => ctx(), {once:true, capture:true});
 
   function tone(freq, type='sine', vol=0.15, dur=0.12, attack=0.005, rel=0.1, delay=0) {
     const L = _sfxLvl(); if (L <= 0) return; vol = Math.max(0.0012, vol * L);
@@ -136,8 +130,6 @@ let G = null;         // server game state
 let myIdx = null;     // my player index
 let myHand = [];      // my hand from server
 let selectedIid = null; // currently selected card iid
-let tradeIid = null;    // temple sacrifice iid
-let setupTileStr = '';
 let _setupClaimTurnKey = null; // v0.5.12: open on an empty tile once per setup turn  // typed tile number during setup phase
 
 // Join form values (pre-fill code from last session if available)
@@ -149,8 +141,13 @@ let desktopMode = false; // desktop mode — splits view into board iframe (left
 // v0.6.13: Play Solo — /player?solo=CODE from the board lobby: Desktop Mode, code filled in, host board in the WATCH panel
 const soloCode = (() => { const s = new URLSearchParams(location.search).get('solo') || ''; return /^[A-Za-z0-9]{4}$/.test(s) ? s.toUpperCase() : null; })();
 if (soloCode) { joinCode = soloCode; desktopMode = true; }
+let joinNote = '';   // v0.6.59: shown once on the join screen after the host ended the game (room_reset)
+try {
+  const r = JSON.parse(sessionStorage.getItem('sg_rejoin') || 'null'); sessionStorage.removeItem('sg_rejoin');
+  if (r) { joinSet = r.set || joinSet; if (r.desktop) desktopMode = true; joinNote = 'The host opened a new lobby. Join again to play.'; }
+} catch (_) {}
 
-const SG_PLAYER_VERSION = 'v0.6.45';   // v0.6.45: tiles + Wild Card art are WebP. v0.6.44: 'together' dice tray removed (player-battledice3d v1.9). v0.6.43: phones not in the fight wait for the board (holding screen while the rounds play, result 2.5 s after the last one). v0.6.42: single die tossed in from a side (player-battledice3d v1.8). v0.6.41: round screen shows the strike's abilities (player-battledice3d v1.7). v0.6.40: dice callouts show totals, not % (player-battledice3d v1.6). v0.6.39: Got it on the battle result sends battle_ack. v0.6.38: result screen drops the formula lines (they stay on the round screens). v0.6.37: formula line — the number your die made is white and larger. v0.6.36: staggered rounds show TOTAL ATTACK / DEFENSE after each die (player-battledice3d v1.5). v0.6.35: battle result — outcome + Mana on one line, damage formula per strike (player-setup-battle.js, player-battledice3d v1.4). v0.6.34: staggered reveal screen (player-battledice3d v1.3). v0.6.33: staggered battle dice (player-battledice3d v1.2). v0.6.32: Shop tap guard + one-tap Contest bar. v0.6.31: the one player version to bump (title, labels, error reports read it)
+const SG_PLAYER_VERSION = 'v0.6.65';   // v0.6.65: battle and waiting screens update in place instead of redrawing.
 try { document.title = 'Summoners Gambit — Player ' + SG_PLAYER_VERSION; } catch (_) {}
 // Session key for reconnection (persisted to localStorage so refresh auto-rejoins)
 let mySessionKey = (() => { try { return localStorage.getItem('sg_session_key') || null; } catch(e){ return null; } })();
@@ -168,7 +165,7 @@ function playSoundOnce(slot, key, src) {
   if (_soundPlayedFor[slot] === key) return;
   _soundPlayedFor[slot] = key;
   const L = _sfxLvl(); if (L <= 0) return;
-  try { const a = new Audio(src); a.volume = L; a.play().catch(()=>{}); } catch(e) {}
+  try { const a = new SgSound(src); a.volume = L; a.play().catch(()=>{}); } catch(e) {}
 }
 let _waitCarouselIdx = 0;  // center tile index for regular waiting screen carousel
 let _setupCarouselIdx = 0; // center tile index for setup waiting screen carousel
@@ -214,10 +211,18 @@ function connect() {
     } else if (msg.type === 'left_game') {
       _onLeftGame(!!msg.removed);   // v0.5.45: removed by the host
       return;
+    } else if (msg.type === 'room_reset') {   // v0.6.59: the host ended the game or opened a new one — our seat is gone, so start clean on the join screen (code and name are filled in)
+      if (_leftGame) return;
+      try { localStorage.removeItem('sg_session_key'); sessionStorage.setItem('sg_rejoin', JSON.stringify({ set: joinSet, desktop: desktopMode })); } catch (_) {}
+      location.reload();
+      return;
     } else if (msg.type === 'tally_complete') {
       // Board finished the pre-round tally animation — now show our turn summary
       _tallyComplete = true;
       render();
+      return;
+    } else if (msg.type === 'standings_shown') {   // v0.6.53
+      if (G) { G.standingsShown = true; render(); }
       return;
     } else if (msg.type === 'state') {
       // v0.5.23 / v0.6.12: a deploy restarted the server with a new version — reload once so this
@@ -374,11 +379,6 @@ function send(action, data = {}) {
 }
 
 // ─── SVG ART ───────────────────────────────────────────────────────────────
-
-
-
-
-
 
 
 function artSVG(type, w, h) {

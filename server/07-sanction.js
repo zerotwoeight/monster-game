@@ -164,7 +164,6 @@ function _doSetupClaim(pIdx, tilePos, m) {
     tile.ownerId = pIdx;
     tile.summonId = m.iid;
     tile.summonInstance = m;
-    tile.neverOwned = false; // Phase 1: mark tile as ever-claimed
     _updatePeakTiles(pIdx);
     log(`🌟 ${p.name} claimed tile ${tilePos} (${tile.element}) with ${m.name} [Setup]`);
     G.setupLast = { seq: (G.setupLast?.seq || 0) + 1, idx: pIdx, pos: tilePos, passed: false };   // v1.0.166 tile panel
@@ -308,6 +307,7 @@ function advanceSetupTurn() {
 function advanceTurn() {
   // Guard: stale scheduleRoomAction timers can fire after endGame() — ignore them
   if (G.phase === 'game_over') return;
+  G.healDoneAt = 0;   // v1.0.265: the post-heal guard belongs to the turn that healed — clear it so the next player can use the Healing Spring at once (bot stall 2026-12-16)
   // v1.0.121: Omen notice for the tile's owner — after the board's reveal, never before
   if (G.sanction && G.sanction.notifyOmen) {
     const { targetIdx, n } = G.sanction.notifyOmen;
@@ -511,7 +511,7 @@ function resolveLandingTile(playerIdx) {
     log(`✦ ${p.name} landed on Mana Well: +40 Mana`);
     G.phase = 'resolve:well';
     broadcast();
-    scheduleRoomAction(G.roomCode, advanceTurn, 1500);
+    scheduleRoomAction(G.roomCode, advanceTurn, p.isBot ? 1500 : 2600);   // v1.0.274: the phone counts the Mana up
     return;
   }
 

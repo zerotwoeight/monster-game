@@ -1,10 +1,12 @@
 // board-core.js v0.8.22 (2026-12-04: {type:"preview"} messages patch G and call previewUpdate — server v1.0.232) (v0.8.5 2026-11-26: die-landing hit effect preloaded once — perf) (v0.8.0 2026-11-21: colour tokens from img/players/Blank.svg + SG_ART loader for the user's board SVGs). Split from the inline page script (L2). Loaded in order by board.html; all files share one global scope.
 
 'use strict';
-const SG_BOARD_VERSION = 'v0.8.41';   // v0.8.41: art is WebP; GameOver art + final-round music load late. v0.8.40: 'together' dice preview removed (board-battledice v1.3, board-battledice3d v1.18). v0.8.39: right-rail Mana / tiles / W-L hold through the whole staggered fight (board-render.js _battleHold). v0.8.38: formula bar sounds (board-sfx v1.4, board-battledice3d v1.17). v0.8.37: fight dice spots pinned (board-battledice3d v1.16). v0.8.36: fight-screen dice landing spots, tunable (board-battledice3d v1.15). v0.8.35: ability callouts with their strike (board-battle v0.8.35). v0.8.34: board dice back in staggered fights; callouts show totals, not % (board-battledice3d v1.14). v0.8.33: smoother slot reel, numbers hold between rounds (board-battledice3d v1.13). v0.8.32: slot-machine formula numbers (board-battledice3d v1.12). v0.8.31: formula damage counts up after the attack (board-battledice3d v1.11). v0.8.30: result held until both Got its (board-battledice3d v1.10). v0.8.29: staggered — straight into the fight screen, formula bar only there. v0.8.28: commit dim fills the board panel (board-battledice3d v1.8). v0.8.27: board dims from the attack commit (board-battledice3d v1.7). v0.8.26: live formula bar (board-battledice3d v1.6), roll pill under the cards (board-battle v0.8.26). v0.8.25: staggered reveal — fight plays round by round (board-battle v0.8.25, board-battledice3d v1.5). v0.8.24: staggered battle dice (board-battledice3d v1.4, board-battledice v1.2). v0.8.23: the one board version to bump (lobby label + error reports read it)
+const SG_BOARD_VERSION = 'v0.8.64';   // v0.8.64: the centre map turns slowly.
 
 // ─── Background image ────────────────────────────────────────────────────────────────────────────────
 const BKG_SRC = "/img/backgrounds/bkg_1140.webp";   // v0.8.41: WebP (PNG master archived)
+const CENTER_SRC = "/img/backgrounds/center-map.webp?v=2";   // v0.8.62: round night-sky map inside the tile ring (transparent corners); raise ?v= when the picture changes (art is cached for a day)
+const CENTER_SPIN_S = 240;   // v0.8.64: seconds for one full turn of the map, counterclockwise like the real sky (negative = clockwise, 0 = still)
 
 // ─── AUDIO SETTINGS (v0.5.05) ─────────────────────────────────────────────────
 // Per-device Music + Sound-effect levels, saved in this browser (host and every
@@ -21,14 +23,9 @@ function _voiceLvl() { return AUD.voiceMute ? 0 : Math.max(0, Math.min(1, AUD.vo
 
 // ─── SFX (Web Audio API — procedural, no external files) ─────────────────────────────────────────────
 const SFX = (() => {
-  let _ctx = null;
   function ctx() {
-    if (!_ctx) _ctx = new (window.AudioContext || window.webkitAudioContext)();
-    if (_ctx.state === 'suspended') _ctx.resume().catch(()=>{});
-    return _ctx;
+    return SGAudio.ctx();   // common.js: one shared context, switched on by any tap
   }
-  document.addEventListener('click',   () => ctx(), {once:true, capture:true});
-  document.addEventListener('keydown', () => ctx(), {once:true, capture:true});
 
   function tone(freq, type='sine', vol=0.15, dur=0.12, attack=0.005, rel=0.1, delay=0) {
     const L = _sfxLvl(); if (L <= 0) return; vol = Math.max(0.0012, vol * L);
@@ -64,7 +61,7 @@ const SFX = (() => {
   }
 
   return {
-    unlock() { ctx(); },
+    unlock() { SGAudio.unlock(); },
     // Die cycling tick — wooden click
     dieTick() {
       noise(0.06, 0.035, 0, 800);
@@ -135,11 +132,6 @@ const SFX = (() => {
       tone(523, 'triangle', 0.09, 0.30, 0.004, 0.26, 0.96);
       tone(659, 'triangle', 0.08, 0.30, 0.004, 0.26, 1.04);
       tone(784, 'triangle', 0.08, 0.45, 0.004, 0.40, 1.12);
-    },
-    // v0.6.01: dice rolling — short bright clicks while tumbling (r = 0..1 random pitch)
-    diceRattle(r=0.5) {
-      noise(0.09, 0.025, 0, 1800 + r*1400);
-      tone(900 + r*700, 'square', 0.022, 0.02, 0.001, 0.018);
     },
     // v0.6.01: dice hitting the table — woody clack, softer on each later bounce
     diceClack(j=0) {
@@ -243,7 +235,6 @@ let savedRoomCode = new URLSearchParams(location.search).get('room') || '';
 const isSpectator = window.location.pathname.includes('/spectate');
 let spectatorJoined = false; // true once spectate_connect is acknowledged
 const isEmbed = new URLSearchParams(location.search).get('embed') === 'true'; // desktop mode — skip spectator join UI, auto-connect
-const isSolo = isEmbed && !isSpectator && new URLSearchParams(location.search).get('solo') === '1';   // v0.8.12: Play Solo — the host board inside the player's Desktop Mode
 if (isEmbed) document.documentElement.classList.add('sg-embed'); // v0.8.11: player Desktop Mode — hides full screen + FPS counter (css/board.css)
 // Tile element cache — keeps img/GIF elements alive across renders
 // so token moves don't cause image flicker or GIF restarts
@@ -630,7 +621,7 @@ function connect(){
       return;
     }
     if (msg.type === 'host_denied') {
-      clearTimeout(reconnectTimer); reconnectTimer = null; window._sgHostDenied = true;
+      clearTimeout(reconnectTimer); reconnectTimer = null;
       const code = msg.roomCode;
       document.body.innerHTML = '<div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0d0e1c;color:#e8e2d0;font-family:system-ui,sans-serif;padding:24px;text-align:center"><div style="max-width:440px"><h2 style="font-family:Cinzel,serif;margin:0 0 12px">Room ' + code + ' already has a host</h2><p style="color:#a8a090;line-height:1.5;margin:0 0 20px">' + (msg.message || '') + '</p><a href="/spectate?room=' + code + '" style="display:inline-block;padding:10px 18px;border-radius:8px;background:#c9a05a;color:#1a1710;text-decoration:none;font-weight:600;margin:4px">Watch as spectator</a> <a href="/board" style="display:inline-block;padding:10px 18px;border-radius:8px;border:1px solid #c9a05a;color:#c9a05a;text-decoration:none;font-weight:600;margin:4px">Host a new room</a></div></div>';
       try { ws.onclose = null; ws.onerror = null; ws.close(); } catch(e) {}
@@ -762,7 +753,7 @@ function connect(){
           _goFanfareTriggered = true;
           _fireGameOverWhenClear();   // v0.7.3: waits for a Wild Card / Temple card still on screen
         }
-        if (!startedHop) render();
+        if (!startedHop && !battleRevealOnly(newG)) render();   // v0.8.46
       }
     }
     } catch(err) {

@@ -14,6 +14,7 @@ let _goFanfareTriggered = false;   // tracks whether game-over fanfare has fired
 const _afterRender = [];
 function afterRender(fn) { if (typeof fn === 'function') _afterRender.push(fn); }
 function render() {
+  if (typeof _lateMoments === 'function') { try { _lateMoments(); } catch (e) { console.warn('late moment', e); } }   // board-ui-audio.js
   _renderMain.apply(this, arguments);
   for (const fn of _afterRender) { try { fn(); } catch (e) { console.warn('afterRender', e); } }
 }
@@ -92,6 +93,23 @@ function _artReuse(app, m) {
   } catch (e) { console.warn('art reuse', e); }
 }
 
+// ─── v0.8.46 perf: a dice tap in a staggered fight ───────────────────────────────────────────
+// Each tap sends a new state where only battleReveal (and the log) changed. The formula bar, the dice and the fight itself
+// read G.battleReveal on their own clocks, so the board behind the overlay needs no redraw. Anything else different
+// (a pause, Mana, a tile…), the fight not on screen yet, or the Log tab open → false → the caller does a full render().
+function battleRevealOnly(g) {
+  try {
+    const o = _rLastG;
+    if (!o || g.phase !== 'resolve:battle_result' || o.phase !== g.phase || !_battleOv || !_battleOv.el.isConnected || _tpTab === 'log') return false;
+    for (const k of new Set([...Object.keys(o), ...Object.keys(g)])) {
+      if (k !== 'battleReveal' && k !== 'events' && JSON.stringify(o[k]) !== JSON.stringify(g[k])) return false;
+    }
+    _rLastG = g;
+    _fxPump();
+    return true;
+  } catch (e) { console.warn('reveal only', e); return false; }
+}
+
 // ─── v0.8.5 perf: light redraw for each token hop ────────────────────────────────────────────
 // A hop only moves a token and the tile highlights, but each step used to rebuild the whole page (right panel,
 // tile panel, icon scan, dial re-attach). If nothing else changed since the last full draw, just redo the tokens,
@@ -144,6 +162,7 @@ function _fxChipEl(idx) { return document.querySelector(`.player-chip[data-pidx=
 let _leaderIdx = null;
 function _computeLeader() {
   if (!G || G.phase === 'lobby' || G.phase === 'setup') return null;
+  if (G.crownIdx !== undefined) return G.crownIdx;   // v0.8.53: the server decides (v1.0.278); the rest is a fallback for saved lab states
   const alive = G.players.filter(p => !p.eliminated);
   if (!alive.length) return null;
   const key = p => [p.sanctioned ? 0 : 1, p.tileCount || 0, p.mana || 0];
@@ -168,7 +187,8 @@ function _battleHold() {
   const k = _bhKeyOf();
   if (!k || k === _bhShown) return false;
   // v0.8.39: a staggered fight runs much longer than 4.5 s — keep holding (Mana, tiles, W/L) until its rounds are done and the board shows the outcome
-  if (_bhKey !== k) { _bhKey = k; clearTimeout(_bhTimer); _bhTimer = setTimeout(function wd() { if (G && G.battleReveal && !G.battleReveal.done) { _bhTimer = setTimeout(wd, 1000); return; } _battleReveal(k); }, 4500); }
+  // v0.8.48: …and once the last die is in, leave time for the last strike to play (it used to let go at once: panel HP, Mana and the win sound came early)
+  if (_bhKey !== k) { _bhKey = k; clearTimeout(_bhTimer); _bhTimer = setTimeout(function wd() { if (G && G.battleReveal && !G.battleReveal.done) { _bhTimer = setTimeout(wd, 1000); return; } if (G && G.battleReveal && !wd.done) { wd.done = 1; _bhTimer = setTimeout(wd, 9000); return; } _battleReveal(k); }, 4500); }
   return true;
 }
 function _battleReveal(k) {
@@ -486,57 +506,10 @@ function _sxSync() {
     inner.classList.toggle('sx-picked', !!(on && G.phase !== 'sanction:pick_tile' && G.sanction.pickedPos === i));
   }
 }
-// v0.6.35: tarot card flips in the board centre — upright (gold) or reversed (red) — then drops onto its tile
-function _wheelFlipFX(w) {
-  const wcEl = document.querySelector('.wheel-center'); if (!wcEl) return;
-  const r = wcEl.getBoundingClientRect();
-  const wh = document.querySelector('.wheel'), k = wh ? wh.getBoundingClientRect().width / 720 : 1;   // board scale
-  const W = 128 * k, H = W * 532 / 300, cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-  const reduced = window.BoardFX && BoardFX.level === 'reduced';
-  const col = w.upright ? '#ffd77a' : '#ff6b6b';
-  const el = document.createElement('div');
-  el.className = 'wheel-flip';
-  Object.assign(el.style, { left: (cx - W / 2) + 'px', top: (cy - H / 2 - 20 * k) + 'px', width: W + 'px', height: H + 'px' });
-  el.innerHTML = `<div class="wf-in"><div class="wf-face" style="background-image:url('/img/omens/omen-back-wheel.webp')"></div>
-    <div class="wf-face wf-front" style="background-image:url('/img/omens/omen-wheel-of-fortune.webp');box-shadow:0 0 0 3px ${col},0 0 40px ${col}aa"></div></div>`;
-  document.body.appendChild(el);
-  const lvl = w.after ? ({1:'Glimmer',2:'Radiance',3:'Exaltation','-1':'Tarnish','-2':'Blight','-3':'Doom'})[w.after] : 'Neutral';
-  const cap = document.createElement('div');
-  cap.className = 'wheel-flip-cap';
-  Object.assign(cap.style, { left: cx + 'px', top: (cy + H / 2 - 4 * k) + 'px', color: col, fontSize: Math.round(22 * k) + 'px', textShadow: `0 0 18px ${col}88, 0 2px 4px #000` });
-  cap.innerHTML = w.jackpot ? `JACKPOT +${w.jackpot}✦` : `${w.upright ? 'BLESSING' : 'CURSE'}<div style="font-size:.6em;letter-spacing:.16em;margin-top:4px;color:#f5efe0">Tile ${w.pos} · ${lvl} ${w.after > 0 ? '+' + w.after : w.after}</div>`;
-  document.body.appendChild(cap);
-  const inner = el.querySelector('.wf-in');
-  const endRot = w.upright ? 'rotateY(180deg)' : 'rotateY(180deg) rotateZ(180deg)';
-  if (reduced) { inner.style.transform = endRot; el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 }); }
-  else {
-    el.animate([{ transform: 'translateY(-240px) scale(.8)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 450, easing: 'cubic-bezier(.25,.7,.3,1)' });
-    inner.animate([{ transform: 'rotateY(0)' }, { transform: (w.upright ? 'rotateY(90deg)' : 'rotateY(90deg) rotateZ(90deg)') + ' scale(1.15)', offset: .5 }, { transform: endRot }],
-      { duration: 900, delay: 450, easing: 'cubic-bezier(.4,.1,.3,1)', fill: 'both' });
-  }
-  setTimeout(() => {
-    cap.style.opacity = '1';
-    if (window.BoardFX) {
-      try { BoardFX.ring && BoardFX.ring(cx, cy, 130 * k, col, { dur: 800, grow: 2.2, width: 4 }); } catch (e) {}
-      if (w.jackpot) { try { BoardFX.sparks && BoardFX.sparks(cx, cy, '#ffd77a', 24, 170 * k, { dur: 900, size: 6 }); } catch (e) {} }
-    }
-  }, reduced ? 200 : 1300);
-  // drop onto the tile
-  setTimeout(() => {
-    cap.style.opacity = '0';
-    const t = typeof _fxTile === 'function' ? _fxTile(w.pos) : null;
-    if (t && !reduced) {
-      const tr = t.getBoundingClientRect(), dx = tr.left + tr.width / 2 - cx, dy = tr.top + tr.height / 2 - (cy - 20 * k);
-      el.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px,${dy}px) scale(.18)`, opacity: .2 }], { duration: 550, easing: 'cubic-bezier(.5,0,.7,1)', fill: 'forwards' });
-      setTimeout(() => { try { window.BoardFX && BoardFX.ring && BoardFX.ring(tr.left + tr.width / 2, tr.top + tr.height / 2, 50 * k, col, { dur: 600, grow: 2, width: 3 }); } catch (e) {} }, 520);
-    } else el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, fill: 'forwards' });
-  }, reduced ? 1800 : 2900);
-  setTimeout(() => { el.remove(); cap.remove(); }, reduced ? 2300 : 3600);
-}
 // v0.6.39: Sanction-turn sound effects (/audio/sx-*.mp3)
 const _SX_SFX = { sanctioned: .75, redeem: .7, fanfare: .6, blessing: .6, curse: .65, jackpot: .6, fly: .5 };
 const _sxSfxPool = {};
-Object.keys(_SX_SFX).forEach(k => { const a = new Audio('/audio/sx-' + k + '.mp3'); a.preload = 'auto'; _sxSfxPool[k] = a; });
+Object.keys(_SX_SFX).forEach(k => { const a = new SgSound('/audio/sx-' + k + '.mp3'); a.preload = 'auto'; _sxSfxPool[k] = a; });
 function _sxSfx(k) {
   const L = _sfxLvl(), base = _SX_SFX[k]; if (!base || L <= 0) return;
   try { const a = _sxSfxPool[k].cloneNode(); a.volume = Math.min(1, base * L); a.play().catch(() => {}); } catch (e) {}
@@ -1022,7 +995,7 @@ function _buildTokens(tokLayer, effPos) {   // v0.8.5: was inline in renderGame(
 
     // Token center in wheel coords (360,360 = wheel center) — flag up, pin at art center
     const cx = 360 + TOKEN_RING_R * Math.sin(angleRad) + offsetX;
-    const cy = 380 - TOKEN_RING_R * Math.cos(angleRad);
+    const cy = Math.max(82, 380 - TOKEN_RING_R * Math.cos(angleRad));   // v0.8.49: tokens at the top of the ring (26–2) stand a little lower, clear of the title
 
     const tok = document.createElement('div');
     tok.className = 'player-token' + (isHopping ? ' hopping' : '');
@@ -1042,18 +1015,6 @@ function renderGame(app){
   root.id = 'scale-root';
 
   const curPlayer = G.players[G.currentPlayer];
-  const isSetup = G.phase === 'setup';
-  const setupTurnDisplay = G.setupTotalTurns > 0
-    ? ` · Turn ${(G.setupTurnIdx || 0) + 1}/${G.setupTotalTurns}`
-    : '';
-  const phaseLabel = isSetup && G.autoSetupRunning
-    ? `Auto Setup — placing summons${setupTurnDisplay}`   // v0.6.32
-    : isSetup
-    ? `Setup Phase — Round ${G.setupRound || 1} of 3${setupTurnDisplay}`
-    : (PHASE_LABELS[G.phase] || G.phase);
-  const roundLabel = isSetup
-    ? `Setup R${G.setupRound || 1}/3`
-    : `Round ${G.round != null ? G.round : Math.floor(G.turnCount / G.players.length) + 1} of ${G.roundLimit || 20}`;   // v0.6.46: real round
   const lastRoll = curPlayer ? curPlayer.lastDiceRoll : null;
 
   // ── Topbar
@@ -1062,7 +1023,7 @@ function renderGame(app){
   tb.innerHTML = `
     <div class="logo">⚔️</div>
     <div class="room-block">
-      <span class="room-lbl">Board <span style="color:var(--text-mute);font-size:8px;letter-spacing:.1em;">· v0.8.14</span> <span style="color:var(--text-mute);font-size:8px;letter-spacing:.05em;">srv ${G.serverVersion||'?'}</span></span>
+      <span class="room-lbl">Board <span style="color:var(--text-mute);font-size:8px;letter-spacing:.1em;">· ${SG_BOARD_VERSION}</span> <span style="color:var(--text-mute);font-size:8px;letter-spacing:.05em;">srv ${G.serverVersion||'?'}</span></span>
       <span class="room-code" style="color:var(--accent-lit);">${G.roomCode || '????'}</span>
     </div>
     <div class="tb-title">Summoners Gambit</div><!-- v0.8.0: title centred over the board; name / phase / round / Last Roll moved or removed -->
@@ -1103,7 +1064,12 @@ function renderGame(app){
   // Board art overlay (the circular board image behind tiles)
   const boardArt = document.createElement('div');
   boardArt.className = 'board-art';
-  boardArt.style.backgroundImage = `url(${BKG_SRC})`;
+  boardArt.style.backgroundImage = `url(${CENTER_SRC})`;   // v0.8.62
+  // v0.8.64: slow turn. The angle comes from the clock (negative delay), so a redraw carries on where it was.
+  if (CENTER_SPIN_S && !(typeof BoardFX !== 'undefined' && BoardFX.level === 'reduced')) {
+    const ms = Math.abs(CENTER_SPIN_S) * 1000;
+    boardArt.style.animation = `boardArtSpin ${ms}ms linear -${Math.round(performance.now()) % ms}ms infinite ${CENTER_SPIN_S < 0 ? 'reverse' : 'normal'}`;
+  }
   wheel.appendChild(boardArt);
 
   const N = 28, R = 316;
@@ -1554,7 +1520,7 @@ function renderPaper(){
     chip.innerHTML = `${_frame ? `<div class="chip-frame" style="color:${p.color}">${SG_ART.playerFrame}</div>` : ''}${_isLead && SG_ART.crown ? `<div class="chip-crown" title="Leading: most tiles, then most Mana" style="color:${p.color}">${SG_ART.crown}</div>` : ''}<div class="chip-dot${isSanc ? ' sanc' : ''}">${isElim ? `<span style="font-size:16px">${p.forfeited ? '🏳' : '💀'}</span>` : playerSigilSVG(p, 18)}</div>
       <div class="chip-info">
         <div class="chip-name" style="color:${isElim ? 'var(--text-mute)' : (isActive ? p.color : 'var(--parch-ink)')}">
-          ${_isLead && !SG_ART.crown ? '<span title="Leading: most tiles, then most Mana" style="margin-right:3px">👑</span>' : ''}${p.name}${!isElim ? `<span class="chip-tile"> · Tile ${getEffectivePosition(G.players.indexOf(p))}</span>${isActive ? `<span class="chip-phase"> · ${PHASE_LABELS[G.phase] || G.phase}</span>` : ''}` : ''}${p.wcEffects && p.wcEffects.phoenix && !isElim ? ' <span class="chip-phoenix" title="Phoenix Pact: if their Mana hits 0 they come back at 30✦">🔥</span>' : ''}${!isElim && cs.s >= 2 ? ` <span class="chip-streak" title="${cs.s} battle wins in a row" style="font:700 10px Inter,sans-serif;color:#ff8a1f;white-space:nowrap">🔥×${cs.s}</span>` : ''}${!isElim ? Object.keys(cs.g || {}).filter(k => cs.g[k] > 0).map(k => { const o = G.players.find(q => q.idx === Number(k)); return o ? ` <span class="chip-grudge" title="Grudge against ${o.name}${cs.g[k] > 1 ? ' ×' + cs.g[k] : ''}" style="font:700 10px Inter,sans-serif;color:${o.color};text-shadow:0 0 2px rgba(0,0,0,.5);white-space:nowrap">⚔${cs.g[k] > 1 ? '×' + cs.g[k] : ''}</span>` : ''; }).join('') : ''}${isElim ? ` <span style="font-size:9px;color:#e05252;font-family:Inter,sans-serif">${p.forfeited ? 'LEFT' : 'ELIMINATED'}</span>` : isSanc ? '<span class="chip-sanc-tag">⛓ SANCTIONED</span>' : monoTag}
+          ${_isLead && !SG_ART.crown ? '<span title="Leading: most tiles, then most Mana" style="margin-right:3px">👑</span>' : ''}${p.name}${!isElim ? `<span class="chip-tile"> · Tile ${getEffectivePosition(G.players.indexOf(p))}</span>${isActive ? `<span class="chip-phase"> · ${G.phase === 'shop' && G.shop ? `Shop · ${G.shop.left} left` : (PHASE_LABELS[G.phase] || G.phase)}</span>` : ''}` : ''}${p.wcEffects && p.wcEffects.phoenix && !isElim ? ' <span class="chip-phoenix" title="Phoenix Pact: if their Mana hits 0 they come back at 30✦">🔥</span>' : ''}${!isElim && cs.s >= 2 ? ` <span class="chip-streak" title="${cs.s} battle wins in a row" style="font:700 10px Inter,sans-serif;color:#ff8a1f;white-space:nowrap">🔥×${cs.s}</span>` : ''}${!isElim ? Object.keys(cs.g || {}).filter(k => cs.g[k] > 0).map(k => { const o = G.players.find(q => q.idx === Number(k)); return o ? ` <span class="chip-grudge" title="Grudge against ${o.name}${cs.g[k] > 1 ? ' ×' + cs.g[k] : ''}" style="font:700 10px Inter,sans-serif;color:${o.color};text-shadow:0 0 2px rgba(0,0,0,.5);white-space:nowrap">⚔${cs.g[k] > 1 ? '×' + cs.g[k] : ''}</span>` : ''; }).join('') : ''}${isElim ? ` <span style="font-size:9px;color:#e05252;font-family:Inter,sans-serif">${p.forfeited ? 'LEFT' : 'ELIMINATED'}</span>` : isSanc ? '<span class="chip-sanc-tag">⛓ SANCTIONED</span>' : monoTag}
         </div>
         <div class="chip-sub">${isElim ? 'Out of the game' : `${cs.t} ${cs.t === 1 ? 'tile' : 'tiles'} · ${cs.h} in hand · <span style="color:#5dc97d">⚔${cs.w}W</span> <span style="color:#e05252">${cs.l}L</span>`}</div>
       </div>

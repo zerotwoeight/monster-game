@@ -23,7 +23,7 @@ const INCOME_SWEEP = {
   function tick(k, up) {
     try {
       const L = _sfxLvl(); if (L <= 0) return;
-      _ac = _ac || new (window.AudioContext || window.webkitAudioContext)();
+      _ac = SGAudio.ctx();
       const f = (up ? 520 : 300) * (1 + (up ? 1 : -0.3) * S.tickRise * k), now = _ac.currentTime;
       [[f, 'sine', 0.07], [f * 1.5, 'triangle', 0.025]].forEach(([fr, type, vol]) => {
         const o = _ac.createOscillator(), g = _ac.createGain(); o.connect(g); g.connect(_ac.destination);
@@ -97,7 +97,7 @@ const INCOME_SWEEP = {
     if (S.endSound && (up || down)) timers.push(setTimeout(() => {
       const L = _sfxLvl(); if (L <= 0 || done) return;
       if (up >= down && typeof sfxSample === 'function' && sfxSample('income')) return;   // v1.2: the picked income sound
-      try { const a = new Audio('/audio/' + (up >= down ? 'Positive.mp3' : 'Negitive.mp3')); a.volume = 0.6 * L; a.play().catch(() => {}); } catch (e) {}
+      try { const a = new SgSound('/audio/' + (up >= down ? 'Positive.mp3' : 'Negitive.mp3')); a.volume = 0.6 * L; a.play().catch(() => {}); } catch (e) {}
     }, last + 120 * ts));
     timers.push(setTimeout(end, last + S.popMs * ts + 100));
   }

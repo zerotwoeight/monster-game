@@ -58,10 +58,11 @@ const TempleFX = (() => {
   // swap the face shown (mirror the phone) with a quick fade
   function show(card) {
     if (!S.card) return;
-    const key = card ? 'c' + card.iid : 'back';
+    const claimed = !!(card && S.lastG && S.lastG.pendingTemple && S.lastG.pendingTemple.view && S.lastG.pendingTemple.view.claimed);   // v1.1 (board v0.8.42): one of each Ascendant
+    const key = card ? 'c' + card.iid + (claimed ? 'x' : '') : 'back';
     if (key === S.key) return;
     S.key = key;
-    const html = card ? `<div class="tpx-face">${renderBoardCard(card)}</div>` : backHTML;
+    const html = card ? `<div class="tpx-face" style="position:relative${claimed ? ';filter:grayscale(1) brightness(.6)' : ''}">${renderBoardCard(card)}</div>${claimed ? `<div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-8deg);padding:6px 18px;border:3px solid #c9a05a;border-radius:8px;background:rgba(10,8,20,.85);color:#e8c983;font:700 26px Cinzel,serif;letter-spacing:.14em;text-transform:uppercase;pointer-events:none">Claimed</div>` : ''}` : backHTML;
     const c = S.card;
     if (reduced()) { c.innerHTML = html; return; }
     c.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.94)' }], { duration: 140, fill: 'forwards' }).finished.then(() => {

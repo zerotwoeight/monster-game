@@ -1,3 +1,4 @@
+// board-dial.js v1.5 (2026-12-21: stays away while the Temple reveal plays)
 // board-dial.js v1.4 (2026-11-26, v1.4 = perf: layers on the GPU, no filter on the spinning container, no repeated style writes, gem glow redrawn in steps; looks the same) (v1.3 2026-11-22; v1.3 = stays visible until a merge ends, late split only after a roll was seen; v1.2 = isSplit getter renamed, it hid split()) — the board dial (img/game/dial.svg), animated.
 // v1.1 = in the game (board v0.8.2): DIAL_STAGE = the user's lab picks; BoardDial.sync() runs after every render()
 // and on a 100 ms watch (die landing). The Dial Lab sets window.SG_DIAL_MANUAL so it drives the dial itself.
@@ -54,7 +55,7 @@ const BoardDial = (function () {
   let actx = null;
   function synth(kind) {
     try {
-      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      actx = SGAudio.ctx();
       const t = actx.currentTime, g = actx.createGain(), o = actx.createOscillator();
       g.connect(actx.destination); o.connect(g);
       const v = S.sndVol * 0.5;
@@ -67,7 +68,7 @@ const BoardDial = (function () {
   function play(ev) {
     const s = S.snd && S.snd[ev]; if (!s) return;
     if (s.startsWith('synth:')) return synth(s.slice(6));
-    try { const a = new Audio('/audio/sfx/' + s); a.volume = Math.max(0, Math.min(1, S.sndVol)); a.play().catch(() => {}); } catch (e) {}
+    try { const a = new SgSound('/audio/sfx/' + s); a.volume = Math.max(0, Math.min(1, S.sndVol)); a.play().catch(() => {}); } catch (e) {}
   }
 
   // ── build layers from the SVG text ──
@@ -301,7 +302,6 @@ const BoardDial = (function () {
     fadeIn() { if (root) { root.style.transition = `opacity ${S.fadeMs}ms, scale ${S.fadeMs}ms`; root.classList.remove('dl-hidden'); } },
     get busy() { return !!(body.anim || ptrs.some(p => p.anim)); },
     get ready() { return ready; },
-    get isSplit() { return ptrs.length > 1; },
   };
   return api;
 })();
@@ -341,6 +341,7 @@ const BoardDial = (function () {
   function hideNow(G) {
     const ph = G.phase || '';
     if (!document.querySelector('.wheel-center .arcane-die')) return true;
+    if (typeof TempleFX !== 'undefined' && TempleFX.pending && TempleFX.pending(G)) return true;   // v1.5: wait until the Ascendant's caption has gone
     return ph === 'resolve:battle' || ph === 'resolve:battle_result' || ph === 'resolve:temple'
       || ph.startsWith('resolve:wildcard') || ph.startsWith('sanction:') || !!(G.wcTable && /wildcard/.test(ph));
   }
@@ -438,6 +439,9 @@ const BoardDial = (function () {
     const r = rolling();
     if (M.rolling && !r) { BoardDial.kick(); M.rollEnded = performance.now(); try { sync(); } catch (e) {} }
     M.rolling = r;
+    const tp = typeof TempleFX !== 'undefined' && !!TempleFX.pending && !!g() && TempleFX.pending(g());   // v1.5: the Temple moment ended → fade the dial back in
+    if (M.temple && !tp) { try { sync(); } catch (e) {} }
+    M.temple = tp;
   }, 100);
   window._dialSync = sync;
 })();

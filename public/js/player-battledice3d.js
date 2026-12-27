@@ -1,4 +1,4 @@
-// player-battledice3d.js v1.9 (2026-12-10, player v0.6.44: the 'together' G.battleRoll tray and its helpers removed — the staggered reveal screen is the only one) · v1.8 (2026-12-09, player v0.6.42: the single die is tossed in from the left or right with the old two-dice arc, not dropped from the top) · v1.7 (2026-12-08, player v0.6.41: the round screen lists the abilities that changed the strike just shown) · v1.6 (2026-12-08, player v0.6.40: dice callouts drop the old "% vs rolling a 3" and show the total each die made) · v1.5 (2026-12-08, player v0.6.36: after a die lands it is replaced by TOTAL ATTACK / TOTAL DEFENSE and the amount, from battleReveal.totals) · v1.4 (2026-12-08, player v0.6.35: each revealed strike shows the formula line "50 × ATK ÷ DEF = Dmg Given / Taken") · v1.3 (2026-12-08, player v0.6.34: STAGGERED REVEAL — driven by G.battleReveal: one die per round step, "Tap to defend" / "Tap to attack", the opponent's summon card with its HP, the last strike, "Waiting on Ann…"; stays up through every round, then the normal result screen) · v1.2 (2026-12-08, player v0.6.33: STAGGERED dice — when G.battleRoll.mode is 'staggered' each player rolls one die per tap, in turn: defender ⚪ → attacker ⚫ → attacker ⚪ → defender ⚫) · v1.1 (2026-11-28, player v0.5.85: v3 shows ATK ×N / DEF ×N) · v1.0 (2026-11-15, player v0.5.71: IN THE GAME, loaded by player.html) · v0.3 (ATK / DEF wording, top margin 88) · v0.2 (2026-11-15; v0.2 = top-aligned: header and tray stay put, callouts only add below) · v0.1 (2026-11-15) — BATTLE DICE ON THE PHONE, 3D version. Also used by /player-dice-lab.html.
+// player-battledice3d.js v1.10 (2026-12-21, player v0.6.52: the tray is pinned under the card) · v1.9 (2026-12-10, player v0.6.44: the 'together' G.battleRoll tray and its helpers removed — the staggered reveal screen is the only one) · v1.8 (2026-12-09, player v0.6.42: the single die is tossed in from the left or right with the old two-dice arc, not dropped from the top) · v1.7 (2026-12-08, player v0.6.41: the round screen lists the abilities that changed the strike just shown) · v1.6 (2026-12-08, player v0.6.40: dice callouts drop the old "% vs rolling a 3" and show the total each die made) · v1.5 (2026-12-08, player v0.6.36: after a die lands it is replaced by TOTAL ATTACK / TOTAL DEFENSE and the amount, from battleReveal.totals) · v1.4 (2026-12-08, player v0.6.35: each revealed strike shows the formula line "50 × ATK ÷ DEF = Dmg Given / Taken") · v1.3 (2026-12-08, player v0.6.34: STAGGERED REVEAL — driven by G.battleReveal: one die per round step, "Tap to defend" / "Tap to attack", the opponent's summon card with its HP, the last strike, "Waiting on Ann…"; stays up through every round, then the normal result screen) · v1.2 (2026-12-08, player v0.6.33: STAGGERED dice — when G.battleRoll.mode is 'staggered' each player rolls one die per tap, in turn: defender ⚪ → attacker ⚫ → attacker ⚪ → defender ⚫) · v1.1 (2026-11-28, player v0.5.85: v3 shows ATK ×N / DEF ×N) · v1.0 (2026-11-15, player v0.5.71: IN THE GAME, loaded by player.html) · v0.3 (ATK / DEF wording, top margin 88) · v0.2 (2026-11-15; v0.2 = top-aligned: header and tray stay put, callouts only add below) · v0.1 (2026-11-15) — BATTLE DICE ON THE PHONE, 3D version. Also used by /player-dice-lab.html.
 // Replaces player-battledice.js (v1.0) when it goes into the game. Same server messages (G.battleRoll, roll_battle_dice).
 // The movement roll's felt tray, with a black die (your hit) and a white die (the hit you take), numbers on the faces.
 // Tap the tray → the dice shake while the server rolls → they tumble in and land → one callout per die under the tray.
@@ -43,7 +43,7 @@ window.PBD3 = PBD3;   // the Phone Dice Lab reads and tunes it
   let snd = null, sndT = null;
   function playRoll() {
     let L = 1; try { if (typeof _sfxLvl === 'function') L = _sfxLvl(); } catch (e) {} if (L <= 0) return;
-    try { if (!snd) { snd = new Audio('/audio/dice-roll.mp3'); snd.preload = 'auto'; }
+    try { if (!snd) { snd = new SgSound('/audio/dice-roll.mp3'); snd.preload = 'auto'; }
       const [a, b] = TAKES[Math.floor(Math.random() * TAKES.length)];
       clearTimeout(sndT); snd.volume = 0.7 * L; snd.currentTime = a; snd.play().catch(() => {}); sndT = setTimeout(() => { try { snd.pause(); } catch (e) {} }, (b - a) * 1000 + 120); } catch (e) {}
   }
@@ -66,7 +66,6 @@ window.PBD3 = PBD3;   // the Phone Dice Lab reads and tunes it
     st.dataset.slot = white ? 'w' : 'b';   // v1.2: staggered dice replace one slot at a time
     return { st, sh, die };
   }
-  function clearTray() { tray.querySelectorAll('.dt-stage,.dt-fx').forEach(e => e.remove()); }
   function shake(slot) {
     const an = [...tray.querySelectorAll('.dt-stage')].filter(st => !slot || st.dataset.slot === slot).map(st => st.animate([{ transform: 'translate(0,0) rotate(0)' }, { transform: 'translate(-4px,-6px) rotate(-8deg)' }, { transform: 'translate(4px,-3px) rotate(7deg)' }, { transform: 'translate(0,0) rotate(0)' }], { duration: 260, iterations: Infinity }));
     return () => an.forEach(a => { try { a.cancel(); } catch (e) {} });
@@ -114,7 +113,6 @@ window.PBD3 = PBD3;   // the Phone Dice Lab reads and tunes it
     box.insertAdjacentHTML('beforeend', callout(white, v, total)); const r = box.lastElementChild;
     if (r && !reduced()) r.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: PBD3.coFadeMs, easing: 'ease-out', fill: 'backwards' });
   }
-  const DIE_WORD = d => d === 'b' ? 'attack' : 'defense', DIE_DOT = d => d === 'b' ? '⚫' : '⚪';
   function setLabel(txt) {
     let l = tray.querySelector('.dt-label');
     if (!txt) { if (l) l.remove(); tray.classList.remove('idle'); return; }
@@ -140,9 +138,10 @@ window.PBD3 = PBD3;   // the Phone Dice Lab reads and tunes it
     el.innerHTML = `<div id="rv-head" style="font:700 13px Inter;letter-spacing:.2em;text-transform:uppercase;color:${side === 'att' ? '#a99fe0' : '#e2685f'}"></div>`
       + `<div id="rv-card" style="display:flex;flex-direction:column;align-items:center;gap:6px"><div style="position:relative;width:132px;height:189px;border-radius:12px;overflow:hidden;border:2px solid #4a4370;background:#15131f"><img id="rv-img" alt="" style="width:100%;height:100%;object-fit:cover"></div>`
       + `<div id="rv-name" style="font:700 17px Georgia,serif;color:#ffd77a"></div><div style="width:150px;height:8px;border-radius:4px;background:#2a2638;overflow:hidden"><div id="rv-hp" style="height:100%;width:100%;background:#7ee0a0;transition:width .6s ease"></div></div><div id="rv-hpt" style="font:600 12px Inter;color:#b9b4d2"></div></div>`
+      // v1.10: the tray sits right under the card, so it never moves — the strike line, abilities and callouts grow below it
+      + `<div class="dice-tray" id="pbd3-tray" style="height:${Math.round(PBD3.trayH * .8)}px;margin-top:2px;flex:none"></div><div id="pbd3-foot" style="min-height:36px"></div>`
       + `<div id="rv-strike" style="min-height:20px;font:700 15px Inter;color:#ffb35c"></div><div id="rv-fx" class="bfx-list" style="max-width:360px;width:100%"></div>`
-      + `<div class="dice-tray" id="pbd3-tray" style="height:${Math.round(PBD3.trayH * .8)}px;margin-top:2px"></div>`
-      + `<div class="bfx-list" id="pbd3-co"></div><div id="pbd3-foot"></div>`;
+      + `<div class="bfx-list" id="pbd3-co"></div>`;
     tray = el.querySelector('#pbd3-tray');
     tray.addEventListener('click', () => {
       const R1 = G && G.battleReveal; if (!R1 || !state || R1.seq !== state.rv) return;

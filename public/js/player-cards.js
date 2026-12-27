@@ -1,5 +1,5 @@
-// v0.5.90: card detail matchup hint follows Battle Rules — v3 (+3 ATK) / (−3 ATK), v1 (2× dmg) / (0.5× dmg). v0.5.88: type badges read Strong / Weak.
-const _typeHint = s => (G && G.battleRules === 'v1') ? (s ? '(2× dmg)' : '(0.5× dmg)') : (s ? '(+3 ATK)' : '(−3 ATK)');
+// Card detail matchup hint (Battle v3). v0.5.88: type badges read Strong / Weak.
+const _typeHint = s => s ? '(+3 ATK)' : '(−3 ATK)';
 // player-cards.js: split from the inline page script (L2). Loaded in order by player.html; all files share one global scope.
 // v0.5.65: renderCard() + WC_DISARM_SVG moved to the shared /js/card.js (board uses it too).
 
@@ -18,62 +18,8 @@ function sigilShape(idx, cx, cy, r, color) {
 }
 
 // ─── MINI BOARD ─────────────────────────────────────────────────────────────
-function miniBoardSVG(w=220, h=220) {
-  if (!G) return '';
-  const cx=w/2, cy=h/2, R=88, N=28;
-  let tiles='', tokens='';
-  const me = G.players[myIdx];
-  for (let i=0; i<N; i++) {
-    const a = (i/N)*2*Math.PI - Math.PI/2;
-    const tx=cx+R*Math.cos(a), ty=cy+R*Math.sin(a);
-    const tile = G.board[i];
-    let col = tile.element ? TYPE_COLOR[tile.element] : '#a97b40';
-    if (tile.ownerId !== null && tile.ownerId !== undefined) {
-      col = G.players[tile.ownerId]?.color || col;
-    }
-    tiles += `<circle cx="${tx}" cy="${ty}" r="7" fill="${col}33" stroke="${col}" stroke-width="1.2" opacity=".8"/>`;
-    G.players.forEach(p => {
-      if (p.position === i) {
-        const isMe = p.idx === myIdx;
-        tokens += `<circle cx="${tx}" cy="${ty}" r="${isMe?5.5:4}" fill="${p.color}" stroke="${isMe?'white':'transparent'}" stroke-width="${isMe?1.5:0}" opacity=".9"/>`;
-      }
-    });
-  }
-  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
-    <circle cx="${cx}" cy="${cy}" r="${R+10}" fill="none" stroke="#272a38" stroke-width=".5"/>
-    ${tiles}${tokens}
-    ${me ? `<text x="${cx}" y="${cy+5}" text-anchor="middle" fill="${me.color}" font-family="Cinzel,serif" font-size="11" font-weight="700">YOU</text>` : ''}
-  </svg>`;
-}
 
 // ─── TILE CARD (player-view) ─────────────────────────────────────────────────
-function renderPlayerTileCard(tile) {
-  if (!tile) return '';
-  const isSpecial = tile.kind !== 'element';
-  const color = isSpecial ? '#c0392b' : (TYPE_COLOR[tile.element] || '#9397ab');
-  const label = tile.label || tile.element || tile.kind;
-  // Match board.html gradient formula exactly
-  const bg = isSpecial
-    ? 'linear-gradient(160deg,#4a1a1a,#2a0e0e)'
-    : `linear-gradient(160deg,color-mix(in srgb,${color} 62%,#10111e 38%),color-mix(in srgb,${color} 40%,#0c0d1a 60%))`;
-  const border = `1px solid ${color}cc`;
-  // Art: image if available, else glyph fallback (matching board art logic)
-  const imgSrc = isSpecial ? TILE_IMG[tile.kind] : TILE_IMG[tile.element];
-  const artHTML = imgSrc
-    ? `<div style="display:flex;align-items:center;justify-content:center;width:100%;flex:1;min-height:0;">
-         <img src="${imgSrc}" style="width:100%;height:100%;object-fit:contain;display:block;" alt="">
-       </div>`
-    : isSpecial
-      ? `<div style="display:flex;align-items:center;justify-content:center;font-size:26px;width:100%;flex:1;color:${color};">${SPECIAL_ICONS[tile.kind] || '❖'}</div>`
-      : `<div style="display:flex;align-items:center;justify-content:center;width:100%;flex:1;min-height:0;font-size:24px;line-height:1;text-shadow:0 0 8px currentColor;color:#fff;">${TYPE_ICON[tile.element] || '✦'}</div>`;
-  // 20% bigger than before (was 120×150 → now 144×180), board card style
-  return `<div style="display:inline-flex;flex-direction:column;align-items:center;justify-content:flex-start;
-      width:144px;height:180px;border-radius:8px;border:${border};
-      background:${bg};overflow:hidden;padding:5px 4px 5px;">
-    ${artHTML}
-    <div style="font-size:11px;font-weight:500;letter-spacing:.03em;text-transform:uppercase;text-align:center;line-height:1.2;margin-top:4px;color:${color};">${label}</div>
-  </div>`;
-}
 
 // ─── TYPE EFFECTIVENESS ─────────────────────────────────────────────────────
 // atkMon can be a monster object (with optional .type2) or a plain type string.
@@ -118,7 +64,7 @@ function synergyBannerHTML() {
       <span class="synergy-banner-icon">🔥</span>
       <div class="synergy-banner-body">
         <div class="synergy-banner-title">Tile Synergy Active!</div>
-        <div class="synergy-banner-desc">${labels} chain — +1 HP/round · +20% counter-damage</div>
+        <div class="synergy-banner-desc">${labels} chain — +3 HP/round · +20% counter-damage</div>
       </div>
     </div>`;
   }
@@ -128,7 +74,7 @@ function synergyBannerHTML() {
       <span class="synergy-banner-icon">⭐</span>
       <div class="synergy-banner-body">
         <div class="synergy-banner-title" style="color:#ffd700;">Mono-Element Mastery!</div>
-        <div class="synergy-banner-desc"><span style="color:${c};font-weight:700;">${monoBonus.element}</span> — +1 HP/round · +20% counter-damage</div>
+        <div class="synergy-banner-desc"><span style="color:${c};font-weight:700;">${monoBonus.element}</span> — +3 HP/round · +20% counter-damage</div>
       </div>
     </div>`;
   }
@@ -145,10 +91,9 @@ function updateStatusBar(showIt = true) {
   if (!me) return;
   const isMyTurn = G.currentPlayer === myIdx;
   document.getElementById('sb-name').textContent = me.name;
-  document.getElementById('sb-turn-info').textContent = `Turn ${G.turnCount + 1} · Tile ${me.position}`;
-  document.getElementById('sb-badge').innerHTML = me.sanctioned   // v0.5.33
-    ? `<span class="turn-badge sanctioned">⛓ Sanctioned</span>`
-    : `<span class="turn-badge ${isMyTurn ? 'yours' : 'waiting'}">${isMyTurn ? 'Your Turn' : 'Waiting'}</span>`;
+  // one line, always: whose turn first, then where you stand (the turn counter went: the round is on the board)
+  document.getElementById('sb-turn-info').innerHTML = (me.sanctioned ? '<b class="sx">⛓ Sanctioned</b> · ' : isMyTurn ? '<b>Your turn</b> · ' : '') + `Tile ${me.position}`;
+  sb.classList.toggle('my-turn', isMyTurn);
   document.getElementById('sb-mana-val').textContent = me.mana;
   document.getElementById('sb-sigil-svg').innerHTML = sigilShape(myIdx, 15, 15, 6, me.color);
   // v0.5.38: summary recall button sits left of ☰
@@ -156,6 +101,64 @@ function updateStatusBar(showIt = true) {
   _sb.style.display = _avail ? 'flex' : 'none';
   document.getElementById('sb-menu-btn').style.marginLeft = _avail ? '6px' : '';
   _refreshSummaryRecall();
+  _poolBtnSync();   // v0.6.47
+}
+
+// v0.6.47: Shop pool view — gold pouch button in the status bar (left of the summary button), any time, also while Sanctioned / out
+const POOL_ROWS = [['Light','\uE004'],['Dark','\uE005'],['Arcane','\uE006'],['Undead','\uE002'],['Beast','\uE001'],['Nature','\uE003']];
+function _poolBtnSync() {
+  const ref = document.getElementById('sb-sum-btn'); if (!ref || !ref.parentNode) return;
+  let b = document.getElementById('sb-pool-btn');
+  if (!b) {
+    b = document.createElement('button');
+    b.id = 'sb-pool-btn'; b.className = ref.className; b.setAttribute('aria-label', 'Shop pool');
+    b.onclick = (e) => { e.stopPropagation(); openPoolView(); };
+    b.innerHTML = `<i style="display:block;width:17px;height:17px;background:#e8c983;-webkit-mask:url('/img/icons/Pouch.svg') center/contain no-repeat;mask:url('/img/icons/Pouch.svg') center/contain no-repeat"></i>`;
+    b.style.cssText = 'width:32px;height:32px;border-radius:50%;border:1.5px solid #c9a05a;background:#2a2410;padding:0;align-items:center;justify-content:center;margin-right:6px;flex-shrink:0;cursor:pointer';
+    ref.parentNode.insertBefore(b, ref);
+  }
+  b.style.display = G && G.poolGroups ? 'flex' : 'none';
+  _refreshPoolView();
+}
+function openPoolView() {
+  if (!G || !G.poolGroups) return;
+  let ov = document.getElementById('pool-view');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'pool-view';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:900;background:rgba(5,6,12,.6);display:flex;flex-direction:column;justify-content:flex-end;';
+    ov.onclick = (e) => { if (e.target === ov) closePoolView(); };
+    document.body.appendChild(ov);
+  }
+  _refreshPoolView();
+}
+function closePoolView() { const ov = document.getElementById('pool-view'); if (ov) ov.remove(); }
+function _refreshPoolView() {
+  const ov = document.getElementById('pool-view'); if (!ov) return;
+  const g = G && G.poolGroups; if (!g) { closePoolView(); return; }
+  const bar = (l, t, c) => `<div style="flex:1;height:6px;background:#23253a;border-radius:3px"><div style="width:${t ? Math.min(100, l / t * 100) : 0}%;height:6px;border-radius:3px;background:${c}"></div></div>`;
+  const row = (name, ico, c, d, sep) => { if (!d) return ''; const low = d.start && d.left / d.start <= .25;
+    return `<div style="display:flex;align-items:center;gap:10px;padding:7px 0;${sep ? 'border-top:1px solid #2b2e45;margin-top:4px;padding-top:10px' : ''}">${ico}<span style="font-size:14px;width:62px">${name}</span>${bar(d.left, d.start, c)}<span style="font-size:13px;min-width:54px;text-align:right;color:${low ? '#e86a6a' : '#a9a6bd'}">${d.left} of ${d.start}</span></div>`; };
+  const el = (ch, c) => `<span style="font-size:19px;color:${c};width:20px;text-align:center">${ch}</span>`;
+  const msk = (svg, c) => `<i style="display:block;width:19px;height:19px;background:${c};-webkit-mask:url('/img/icons/${svg}') center/contain no-repeat;mask:url('/img/icons/${svg}') center/contain no-repeat"></i>`;
+  const tc = (t) => (typeof TYPE_COLOR !== 'undefined' && TYPE_COLOR[t]) || '#a9a6bd';
+  const total = G.poolTotal ?? 0, start = G.poolStartTotal || total;
+  const rows = POOL_ROWS.map(([t, ch]) => row(t, el(ch, tc(t)), tc(t), g[t])).join('')
+    + row('Rare', msk('Crown.svg', '#e0a8c0'), '#e0a8c0', g.rare, true) + row('Support', msk('Shield.svg', '#a9a6bd'), '#a9a6bd', g.support);
+  const tem = g.temple || [], left = tem.filter(a => !a.taken).length;
+  const asc = tem.map(a => { const c = a.taken ? '#55536a' : tc(a.type), ch = (POOL_ROWS.find(r => r[0] === a.type) || [])[1] || '';
+    return `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:${c}"><span style="width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;border:1.5px solid ${a.taken ? '#3a3d52' : c};background:${a.taken ? '#1b1d30' : 'transparent'}">${ch}</span><span>${a.taken ? 'Claimed' : a.type}</span></div>`; }).join('');
+  ov.innerHTML = `<div role="dialog" aria-label="Shop pool" style="background:#12142a;border-top:1px solid #9184d9;border-radius:18px 18px 0 0;color:#e8e6f0;padding:10px 18px 16px;max-height:88vh;overflow-y:auto">
+    <div style="width:44px;height:5px;border-radius:3px;background:#3a3d52;margin:0 auto 12px"></div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-family:Cinzel,serif;letter-spacing:.08em;font-size:16px;color:#e8c983">SHOP POOL</span><span style="font-size:13px;color:#a9a6bd">${total} of ${start} left</span></div>
+    <div style="margin:8px 0 10px;display:flex">${bar(total, start, '#c9a05a')}</div>
+    ${rows}
+    <div style="border-top:1px solid #2b2e45;margin-top:8px;padding-top:10px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px"><span style="font-family:Cinzel,serif;letter-spacing:.08em;font-size:13px;color:#c9c6dc">TEMPLE</span><span style="font-size:13px;color:#a9a6bd">${left} of ${tem.length} left</span></div>
+      <div style="display:flex;justify-content:space-between">${asc}</div>
+    </div>
+    <div style="font-size:11px;color:#7b7892;margin-top:12px;text-align:center">Sold cards go back. Destroyed cards are gone.</div>
+  </div>`;
 }
 
 // v0.5.12: optional mode → { label, tap:'fnName' (called with hand index), opts:(m)=>renderCard opts }
@@ -219,74 +222,74 @@ const ASCENDANT_CONDITIONS = {
 const MONSTER_LORE = {
   // ── LIGHT ──
   'Solar Knight':   { role:'Assailant',lore:'A warrior wreathed in living sunfire, the Solar Knight charges into battle with reckless brilliance. Their armor blazes so brightly that enemies are blinded before the blade even lands — but the intensity that makes them lethal also burns through their endurance fast.', ability:'Radiant Strike — on claim or battle win, tile converts to Light element.' },
-  'Dawnguard':      { role:'Guardian',lore:'The Dawnguard were founded to hold the line at the world\'s edge, and they have done so for a thousand years. Slow but unyielding, a Dawnguard unit doesn\'t retreat. Ever. Their shields are blessed to turn aside blows that would fell lesser warriors, and their patience outlasts nearly any assault.', ability:'Bulwark Aura — grants +5 DEF to the friendly summon on each adjacent tile.' },
-  'High Paladin':   { role:'Vanguard',lore:'Chosen from among the bravest and most disciplined of the Light orders, the High Paladin combines martial skill with divine judgment. They are neither the fastest nor the most powerful, but their balance of offense and defense makes them reliable in almost any engagement.', ability:'Lay on Hands — once per game, heals itself for 15 HP when HP drops below 30%.' },
-  'Ardent Saint':   { role:'Ascendant · Temple Only',lore:'Legends say the Ardent Saint ascended to the Light after taking a wound that should have been fatal — and stood back up anyway. Now she radiates a gentle healing aura that sustains all friendly summons on the field, turning attrition into advantage over a long game.', ability:'Aura of Renewal — heals all your stationed summons 5 HP each turn.' },
+  'Dawnguard':      { role:'Guardian',lore:'The Dawnguard were founded to hold the line at the world\'s edge, and they have done so for a thousand years. Slow but unyielding, a Dawnguard unit doesn\'t retreat. Ever. Their shields are blessed to turn aside blows that would fell lesser warriors, and their patience outlasts nearly any assault.', ability:'Bulwark Aura — grants +2 DEF to the friendly summon on each adjacent tile.' },
+  'High Paladin':   { role:'Vanguard',lore:'Chosen from among the bravest and most disciplined of the Light orders, the High Paladin combines martial skill with divine judgment. They are neither the fastest nor the most powerful, but their balance of offense and defense makes them reliable in almost any engagement.', ability:'Lay on Hands — once per game, heals itself for 40 HP when HP drops below 30%.' },
+  'Ardent Saint':   { role:'Ascendant · Temple Only',lore:'Legends say the Ardent Saint ascended to the Light after taking a wound that should have been fatal — and stood back up anyway. Now she radiates a gentle healing aura that sustains all friendly summons on the field, turning attrition into advantage over a long game.', ability:'Aura of Renewal — heals all your stationed summons 10 HP each turn.' },
 
   // ── DARK ──
   'Nightshard':     { role:'Assailant',lore:'Crystallized shadow given lethal purpose, the Nightshard moves like a rumor and hits like a verdict. What they lack in durability they make up for in aggression — a summon that lives or dies in the opening exchange.', ability:'Soul Siphon — on kill, steals 4✦ from the defeated monster\'s owner.' },
-  'Void Sentinel':  { role:'Guardian',lore:'The Void Sentinel was carved from the space between stars and set to guard a gateway that no longer exists. It protects tiles with the same impassive resolve regardless of what crosses its path, drawing on an endless reservoir of shadow to endure.', ability:'Last Darkness — when HP drops below 30%, ATK transforms to 36.' },
-  'Shadow Paladin': { role:'Vanguard',lore:'Where Light Paladins serve order, Shadow Paladins serve inevitability. They have studied every fighting style and countered every tactic, making them adaptable soldiers who can hold ground or push forward depending on what the moment demands.', ability:'Dark Pact — gains +1 ATK per friendly Dark summon currently stationed on tiles.' },
+  'Void Sentinel':  { role:'Guardian',lore:'The Void Sentinel was carved from the space between stars and set to guard a gateway that no longer exists. It protects tiles with the same impassive resolve regardless of what crosses its path, drawing on an endless reservoir of shadow to endure.', ability:'Last Darkness — when HP drops below 30%, ATK surges to 9.' },
+  'Shadow Paladin': { role:'Vanguard',lore:'Where Light Paladins serve order, Shadow Paladins serve inevitability. They have studied every fighting style and countered every tactic, making them adaptable soldiers who can hold ground or push forward depending on what the moment demands.', ability:'Dark Pact — gains +0.5 ATK per friendly Dark summon currently stationed on tiles.' },
   'Succubus':       { role:'Ascendant · Temple Only',lore:'Beautiful, ruthless, and economically devastating. The Succubus doesn\'t just win battles — she taxes them. Every victory drains the loser\'s treasury, turning combat into a Mana siphon that compounds with every fight.', ability:'Mana Drain — when it attacks and wins or stalemates, steal 10✦ from the defending player.' },
 
   // ── ARCANE ──
-  'Sorcerer':       { role:'Assailant',lore:'Pure channeled spellfire in a mortal frame. The Sorcerer can disintegrate enemies in seconds, but maintaining those output levels leaves almost nothing for self-defense. High risk, high reward — one wrong trade ends them.', ability:'Arcane Ascent — on win, permanently gains +1 ATK and +1 Gen (stacks).' },
+  'Sorcerer':       { role:'Assailant',lore:'Pure channeled spellfire in a mortal frame. The Sorcerer can disintegrate enemies in seconds, but maintaining those output levels leaves almost nothing for self-defense. High risk, high reward — one wrong trade ends them.', ability:'Arcane Ascent — on win, permanently gains +0.25 ATK and +1 Gen (stacks).' },
   'Rune Priestess': { role:'Guardian',lore:'She inscribed every ward she knows onto her own body, and now each rune absorbs a measure of incoming force. Attacking a Rune Priestess is an exercise in frustration — the damage just keeps getting absorbed, layer by layer.', ability:'Runic Amplification — Gen is doubled while stationed on an Arcane tile.' },
   'Arch Mage':      { role:'Vanguard',lore:'The Arch Mage has spent decades mastering not just destruction, but efficiency. Every spell is precisely calibrated for the situation. Not flashy, but rarely caught off-guard, and never wasteful.', ability:'Mana Infusion — generates +2✦ bonus income per turn while stationed.' },
   'Arcane Arbiter': { role:'Ascendant · Temple Only',lore:'Once a judge in the Great Arcane Courts, the Arbiter discovered that type advantages were being exploited as legal loopholes. They devised a countermeasure: a field-disruption technique that collapses elemental affinities to neutral, leveling any fight.', ability:'Chaos Flux — after any battle or stalemate against it, one random attacker-owned tile changes to a random element.' },
 
   // ── UNDEAD ──
-  'Bone Wraith':    { role:'Assailant',lore:'What it lacks in flesh it makes up for in fury. The Bone Wraith is animated by spite and propelled by the memory of every grievance it suffered in life. It hits hard and disintegrates fast — exactly as planned.', ability:'Death Rattle — on death, deals 12 damage to the monster that killed it.' },
+  'Bone Wraith':    { role:'Assailant',lore:'What it lacks in flesh it makes up for in fury. The Bone Wraith is animated by spite and propelled by the memory of every grievance it suffered in life. It hits hard and disintegrates fast — exactly as planned.', ability:'Death Rattle — on death, deals 40 damage to the monster that killed it.' },
   'Death Knight':   { role:'Guardian',lore:'A paladin who refused to die and cut a deal to keep going. The Death Knight\'s oath binds them to the tile they guard with unnatural persistence. Killing them once isn\'t always enough — they have a way of not staying down.', ability:'Death Sentence — 20% chance to instantly kill on any damage dealt (attack or counter-strike).' },
-  'Shade Walker':   { role:'Vanguard',lore:'The Shade Walker exists between states — partially corporeal, partially not. This makes them genuinely hard to read in combat: they can absorb a blow or dodge it depending on their angle. Versatile survivors of the Undead roster.', ability:'Cursed Touch — after a stalemate, the opposing monster loses 5 HP per turn for 2 turns (follows the monster, can\'t kill, does not stack).' },
-  'Demon Lord':     { role:'Ascendant · Temple Only',lore:'The Demon Lord has died so many times that death simply stopped sticking. Once per game, when their HP drops to zero, they stabilize at 15 and keep fighting — a nightmare to put down permanently.', ability:'Last Rite — survives fatal damage once per game, continuing at 15 HP.' },
+  'Shade Walker':   { role:'Vanguard',lore:'The Shade Walker exists between states — partially corporeal, partially not. This makes them genuinely hard to read in combat: they can absorb a blow or dodge it depending on their angle. Versatile survivors of the Undead roster.', ability:'Cursed Touch — after a stalemate, the opposing monster loses 15 HP per turn for 2 turns (follows the monster, can\'t kill, does not stack).' },
+  'Demon Lord':     { role:'Ascendant · Temple Only',lore:'The Demon Lord has died so many times that death simply stopped sticking. Once per game, when their HP drops to zero, they stabilize at 30 and keep fighting — a nightmare to put down permanently.', ability:'Last Rite — survives fatal damage once per game, continuing at 30 HP.' },
 
   // ── BEAST ──
-  'Razorclaw':      { role:'Assailant',lore:'Part predator, part projectile. The Razorclaw doesn\'t have a defensive strategy because it has never needed one — it closes the distance so fast that the opponent rarely gets to counterattack. Fragile in a prolonged fight, lethal in a short one.', ability:'Apex Predator — gains +1 ATK per tile currently owned and +1 ATK per battle won (both stack cumulatively).' },
-  'Iron Hide':      { role:'Guardian',lore:'An ancient creature armored by centuries of scar tissue. The Iron Hide has survived things that should have ended it a dozen times, and each survival made it harder. A reliable defensive anchor that enemies learn to respect or route around.', ability:'Hardened Shell — permanently gains +3 HP each time it survives a battle (stacks).' },
-  'Pack Hunter':    { role:'Vanguard',lore:'The Pack Hunter is most dangerous when it feels like a fair fight — because that means you\'re not watching the flanks. Even alone it applies pressure from multiple angles, feinting and circling rather than committing to a straight exchange.', ability:'Pack Tactics — gains +3 ATK per other Beast summon currently stationed on tiles.' },
+  'Razorclaw':      { role:'Assailant',lore:'Part predator, part projectile. The Razorclaw doesn\'t have a defensive strategy because it has never needed one — it closes the distance so fast that the opponent rarely gets to counterattack. Fragile in a prolonged fight, lethal in a short one.', ability:'Apex Predator — gains +0.25 ATK per tile currently owned and +0.25 ATK per battle won (both stack cumulatively).' },
+  'Iron Hide':      { role:'Guardian',lore:'An ancient creature armored by centuries of scar tissue. The Iron Hide has survived things that should have ended it a dozen times, and each survival made it harder. A reliable defensive anchor that enemies learn to respect or route around.', ability:'Hardened Shell — permanently gains +8 max HP each time it survives a battle (stacks).' },
+  'Pack Hunter':    { role:'Vanguard',lore:'The Pack Hunter is most dangerous when it feels like a fair fight — because that means you\'re not watching the flanks. Even alone it applies pressure from multiple angles, feinting and circling rather than committing to a straight exchange.', ability:'Pack Tactics — gains +1 ATK per other Beast summon currently stationed on tiles.' },
   'Red Dragon':     { role:'Ascendant · Temple Only',lore:'A dragon that has claimed a territory burns that claim into the land itself. Neighboring tile owners feel the heat every time someone new tries to stake a claim — the Red Dragon\'s intimidating presence costs them Mana even before the battle starts.', ability:'Intimidate — at the start of each affected player\'s turn, they pay 5✦ per stationed summon adjacent to the Red Dragon.' },
 
   // ── NATURE ──
-  'Thornling':      { role:'Assailant',lore:'A creature made of compressed briar and thorns, launched at problems. The Thornling explodes with violent speed from a standing position, impaling anything in range before the target has time to react. Its fragility is the cost of being mostly made of spikes.', ability:'Thorn Burst — while stationed on a tile: if she is destroyed, the attacker loses 8 HP and the tile converts to Nature element. Does not trigger when she attacks.' },
-  'Ancient Oak':    { role:'Guardian',lore:'Older than the kingdom it now defends, the Ancient Oak moves slowly and doesn\'t need to move quickly. Its roots stabilize in every tile it stands on, making it extraordinarily difficult to dislodge. It has simply outlasted everything that has ever challenged it.', ability:'Overgrowth — every 3 turns stationed without being attacked, permanently gains +3 ATK and +3 DEF (resets on attack).' },
-  'Grove Warden':   { role:'Vanguard',lore:'The Grove Warden tends the living battlefield with as much care as it fights on it. Neither the most aggressive nor the most defensive of the Nature roster, but adaptable — capable of holding tiles or applying pressure depending on what the board demands.', ability:'Nature\'s Bulwark — grants +5 DEF to all friendly Nature-type summons stationed anywhere on the board.' },
+  'Thornling':      { role:'Assailant',lore:'A creature made of compressed briar and thorns, launched at problems. The Thornling explodes with violent speed from a standing position, impaling anything in range before the target has time to react. Its fragility is the cost of being mostly made of spikes.', ability:'Thorn Burst — while stationed on a tile: if she is destroyed, the attacker loses 30 HP and the tile converts to Nature element. Does not trigger when she attacks.' },
+  'Ancient Oak':    { role:'Guardian',lore:'Older than the kingdom it now defends, the Ancient Oak moves slowly and doesn\'t need to move quickly. Its roots stabilize in every tile it stands on, making it extraordinarily difficult to dislodge. It has simply outlasted everything that has ever challenged it.', ability:'Overgrowth — every 3 turns stationed without being attacked, permanently gains +0.75 ATK and +1.5 DEF (resets on attack).' },
+  'Grove Warden':   { role:'Vanguard',lore:'The Grove Warden tends the living battlefield with as much care as it fights on it. Neither the most aggressive nor the most defensive of the Nature roster, but adaptable — capable of holding tiles or applying pressure depending on what the board demands.', ability:'Nature\'s Bulwark — grants +2 DEF to all friendly Nature-type summons stationed anywhere on the board.' },
   'World Tree':     { role:'Ascendant · Temple Only',lore:'The World Tree\'s roots run under every Nature tile on the board. The more Nature territory your team controls, the faster it grows — feeding Mana back into your reserves with every passing round through the network it maintains beneath the surface.', ability:'Deep Roots — generates +1 bonus Mana Gen for each Nature tile you currently own, and +1 for each Nature-type summon you have stationed.' },
 
   // ── LIGHT (new) ──
-  'Dawn Striker':   { role:'Assailant',lore:'The Dawn Striker hits before the enemy even sees the light. Trained to attack the moment the sun breaks the horizon, this warrior combines celestial timing with brutal force — high attack, low armour, built for the decisive first blow.', ability:'Soulmend — heals itself for 8 HP each time it wins a battle.' },
-  'Radiant Lancer': { role:'Vanguard',lore:'Carrying a spear infused with concentrated sunlight, the Radiant Lancer punches through shields and shadows alike. Steady and adaptable, it holds tiles reliably while threatening enemies who stray too close to its extended reach.', ability:'Piercing Light — ignores 30% of the target\'s DEF on every strike it makes (attack and counter-strike).' },
-  'Sunfire Herald': { role:'Vanguard',lore:'The Sunfire Herald moves across the board like a slow burn — patient, inevitable. It prioritises endurance over aggression, trusting that the longer a battle drags on, the more its radiant resilience tips the scales in its favour.', ability:'Battle Cry — grants +5 ATK to the friendly summon on each adjacent tile.' },
+  'Dawn Striker':   { role:'Assailant',lore:'The Dawn Striker hits before the enemy even sees the light. Trained to attack the moment the sun breaks the horizon, this warrior combines celestial timing with brutal force — high attack, low armour, built for the decisive first blow.', ability:'Soulmend — heals itself for 25 HP each time it wins a battle.' },
+  'Radiant Lancer': { role:'Vanguard',lore:'Carrying a spear infused with concentrated sunlight, the Radiant Lancer punches through shields and shadows alike. Steady and adaptable, it holds tiles reliably while threatening enemies who stray too close to its extended reach.', ability:'Piercing Light — ignores 15% of the target\'s DEF on every strike it makes (attack and counter-strike).' },
+  'Sunfire Herald': { role:'Vanguard',lore:'The Sunfire Herald moves across the board like a slow burn — patient, inevitable. It prioritises endurance over aggression, trusting that the longer a battle drags on, the more its radiant resilience tips the scales in its favour.', ability:'Battle Cry — grants +2 ATK to the friendly summon on each adjacent tile.' },
 
   // ── DARK (new) ──
-  'Void Reaper':    { role:'Assailant',lore:'The Void Reaper tears through enemy lines with terrifying speed, leaving nothing but silence. Extremely fragile, but hits with an attack stat most summons at double the cost cannot match. It exists to delete one thing, then disappear.', ability:'Void Hunger — gains +2 ATK permanently each time it wins a battle (stacks).' },
+  'Void Reaper':    { role:'Assailant',lore:'The Void Reaper tears through enemy lines with terrifying speed, leaving nothing but silence. Extremely fragile, but hits with an attack stat most summons at double the cost cannot match. It exists to delete one thing, then disappear.', ability:'Void Hunger — gains +0.5 ATK permanently each time it wins a battle (stacks).' },
   'Dusk Blade':     { role:'Vanguard',lore:'Half shadow, half blade — the Dusk Blade occupies the space between an assassin and a soldier. It trades blows with most opponents on even footing while always looking for the moment to strike something decisive with its slightly elevated attack.', ability:'Hemorrhage — on win, the target\'s Mana income next turn is reduced by 4✦.' },
-  'Umbral Stalker': { role:'Vanguard',lore:'The Umbral Stalker watches from the dark and waits for the right time. Tougher than most balanced units, it absorbs punishment while wearing opponents down — less about explosive damage and more about outlasting the thing standing in its way.', ability:'Umbral Aura — adjacent enemy stationed monsters lose 5 DEF (active aura, while stationed).' },
+  'Umbral Stalker': { role:'Vanguard',lore:'The Umbral Stalker watches from the dark and waits for the right time. Tougher than most balanced units, it absorbs punishment while wearing opponents down — less about explosive damage and more about outlasting the thing standing in its way.', ability:'Umbral Aura — adjacent enemy stationed monsters lose 1 DEF (active aura, while stationed).' },
 
   // ── ARCANE (new) ──
   'Spell Wraith':   { role:'Assailant',lore:'A barely-contained burst of arcane energy given a body just long enough to fight. The Spell Wraith collapses its own existence into a single devastating strike. Impressive attack, practically no armour, and a lifespan measured in battles rather than rounds.', ability:'Mana Siphon — adjacent enemy stationed monsters lose their base Gen from their owner\'s income each turn, and you gain it.' },
-  'Runic Duelist':  { role:'Vanguard',lore:'The Runic Duelist inscribes battle equations into the air mid-fight, calculating angles and energy output on the fly. It leans slightly toward aggression, finding combat solutions faster than opponents can adapt their defences.', ability:'Arcane Pact — gains +1 ATK per friendly Arcane summon currently stationed (recalculated each battle).' },
+  'Runic Duelist':  { role:'Vanguard',lore:'The Runic Duelist inscribes battle equations into the air mid-fight, calculating angles and energy output on the fly. It leans slightly toward aggression, finding combat solutions faster than opponents can adapt their defences.', ability:'Arcane Pact — gains +0.5 ATK per friendly Arcane summon currently stationed (recalculated each battle).' },
   'Mana Weaver':    { role:'Vanguard',lore:'The Mana Weaver treats the battlefield like a loom, threading magical currents through everything it touches. A durable generalist with exceptional defensive depth, it holds positions long enough for the board to shift in your favour.', ability:'Mana Web — all other friendly stationed monsters gain +1✦ Gen per turn.' },
 
   // ── UNDEAD (new) ──
   'Grave Specter':  { role:'Assailant',lore:'The Grave Specter phases through solid matter and hits from angles that shouldn\'t be possible. Its attack power is exceptional, its survivability almost nonexistent — a creature that decided dying was optional as long as it killed you first.', ability:'Necrotic Claim — on winning a battle, the tile converts to Undead element.' },
-  'Cursed Revenant':{ role:'Vanguard',lore:'Bound to the battlefield by a curse it cannot lift, the Cursed Revenant fights with the weight of unfinished business behind every strike. Slightly attack-forward, it applies steady pressure and is difficult to ignore even when other threats demand attention.', ability:'Undead Resilience — gains +2 DEF permanently each time it survives a battle (stacks).' },
-  'Plague Herald':  { role:'Vanguard',lore:'The Plague Herald doesn\'t fight clean. It layers debilitating pressure over time, weathering damage while making the fight increasingly miserable for whoever stands against it. Among the more durable Undead balanced units.', ability:'Pestilence — adjacent enemy stationed monsters lose 3 HP per turn (can\'t reduce them below 1 HP).' },
+  'Cursed Revenant':{ role:'Vanguard',lore:'Bound to the battlefield by a curse it cannot lift, the Cursed Revenant fights with the weight of unfinished business behind every strike. Slightly attack-forward, it applies steady pressure and is difficult to ignore even when other threats demand attention.', ability:'Undead Resilience — gains +1 DEF permanently each time it survives a battle (stacks).' },
+  'Plague Herald':  { role:'Vanguard',lore:'The Plague Herald doesn\'t fight clean. It layers debilitating pressure over time, weathering damage while making the fight increasingly miserable for whoever stands against it. Among the more durable Undead balanced units.', ability:'Pestilence — adjacent enemy stationed monsters lose 8 HP per turn (can\'t reduce them below 1 HP).' },
 
   // ── BEAST (new) ──
-  'Feral Striker':  { role:'Assailant',lore:'Raw instinct weaponised. The Feral Striker doesn\'t strategise — it charges, claws, and hopes its ferocity lands before anything can hit back. Extremely high attack, a body that can barely absorb punishment, and zero regard for personal safety.', ability:'Territorial — gains +2 ATK per tile currently owned (recalculated each battle).' },
+  'Feral Striker':  { role:'Assailant',lore:'Raw instinct weaponised. The Feral Striker doesn\'t strategise — it charges, claws, and hopes its ferocity lands before anything can hit back. Extremely high attack, a body that can barely absorb punishment, and zero regard for personal safety.', ability:'Territorial — gains +0.5 ATK per tile currently owned (recalculated each battle).' },
   'Stormtalon':     { role:'Vanguard',lore:'Part eagle, part lion — built to strike from height and shred what it lands on. The Stormtalon dives hard and fast, trading finesse for raw aggression. Defenders rarely get a second pass to adjust.', ability:'Lightning Strike — always strikes first, even when defending; if that first strike kills, no counter-strike occurs.' },
-  'Stoneback':      { role:'Vanguard',lore:'The Stoneback\'s hide has fossilised over decades of taking hits. Slower and tougher than most Beast units, it doesn\'t chase opponents — it stands in their way. Exceptional defensive stats for the archetype, trades raw damage for staying power.', ability:'Granite Hide — gains +2 DEF per tile you currently own (recalculated each battle).' },
+  'Stoneback':      { role:'Vanguard',lore:'The Stoneback\'s hide has fossilised over decades of taking hits. Slower and tougher than most Beast units, it doesn\'t chase opponents — it stands in their way. Exceptional defensive stats for the archetype, trades raw damage for staying power.', ability:'Granite Hide — gains +1 DEF per tile you currently own (recalculated each battle).' },
 
   // ── NATURE (new) ──
-  'Briar Sprite':   { role:'Assailant',lore:'A knot of razor thorns compressed into something almost the size of a small animal. The Briar Sprite launches itself at opponents with unnerving speed, shredding at the point of impact before anything can react. It doesn\'t survive long, but it doesn\'t need to.', ability:'Nature\'s Fury — grants +5 ATK to all friendly Nature-type summons stationed anywhere on the board.' },
-  'Vine Stalker':   { role:'Vanguard',lore:'The Vine Stalker moves through terrain like water through cracks, arriving exactly where it\'s least expected. Attack-forward for a Nature unit, it combines mobility with enough toughness to hold what it takes.', ability:'Verdant Surge — after 5 rounds stationed, permanently grants +3 ATK to all friendly stationed summons (clock resets if redeployed).' },
-  'Moss Golem':     { role:'Vanguard',lore:'Built from centuries of accumulated forest material, the Moss Golem is slow but deeply difficult to remove from a tile it has claimed. Prioritises defensive durability above all — the kind of unit that is still standing long after the board around it has changed completely.', ability:'Stone Skin — after 5 rounds stationed, permanently grants +5 DEF to all friendly stationed summons (clock resets if redeployed).' },
+  'Briar Sprite':   { role:'Assailant',lore:'A knot of razor thorns compressed into something almost the size of a small animal. The Briar Sprite launches itself at opponents with unnerving speed, shredding at the point of impact before anything can react. It doesn\'t survive long, but it doesn\'t need to.', ability:'Nature\'s Fury — grants +2 ATK to all friendly Nature-type summons stationed anywhere on the board.' },
+  'Vine Stalker':   { role:'Vanguard',lore:'The Vine Stalker moves through terrain like water through cracks, arriving exactly where it\'s least expected. Attack-forward for a Nature unit, it combines mobility with enough toughness to hold what it takes.', ability:'Verdant Surge — after 5 rounds stationed, permanently grants +1 ATK to all friendly stationed summons (clock resets if redeployed).' },
+  'Moss Golem':     { role:'Vanguard',lore:'Built from centuries of accumulated forest material, the Moss Golem is slow but deeply difficult to remove from a tile it has claimed. Prioritises defensive durability above all — the kind of unit that is still standing long after the board around it has changed completely.', ability:'Stone Skin — after 5 rounds stationed, permanently grants +2 DEF to all friendly stationed summons (clock resets if redeployed).' },
 
   // ── DUAL-ELEMENT RARES ──
-  'Luminar Operative': { role:'Rare · Light / Arcane', lore:'The Luminar Operative exists at the intersection of divine radiance and arcane precision — a being that channels both orders of power without contradiction. Its Light unravels Undead bindings while its Arcane precision dismantles Dark sorcery. Enemies on either front find it an equally punishing opponent, with no easy angle of attack in return.', ability:'Dual Element: 2× vs Undead & Dark. Mutual weaknesses cancel — no weak side.\nLuminary Field — all friendly summons stationed on a Light or Arcane tile gain +2 ATK and +2 DEF.' },
-  'Hex Stalker':     { role:'Rare · Undead / Beast', lore:'When a predator dies cursed, something worse comes back. The Hex Stalker retains the feral hunting instincts of the creature it was, now fused with the relentless persistence of the undead. It haunts the edges of the board — its Undead essence dismantles Arcane constructs while its Beast fury tears through Nature\'s endurance, indifferent to everything else.', ability:'Dual Element: 2× vs Arcane & Nature. Mutual weaknesses cancel — no weak side.\nHex Dominion — all friendly summons stationed on an Undead or Beast tile gain +2 ATK and +2 DEF.' },
-  'Verdant Sorcerer':{ role:'Rare · Arcane / Nature', lore:'A practitioner who stopped drawing the line between learned magic and wild magic a long time ago. The Verdant Sorcerer has grown roots into both traditions deep enough that neither feels like a compromise. It dismantles Dark sorcery with arcane counter-magic and devours Light with nature\'s hunger — a pairing most opponents never see coming.', ability:'Dual Element: 2× vs Dark & Light. Mutual weaknesses cancel — no weak side.\nVerdant Surge — all friendly summons stationed on an Arcane or Nature tile gain +2 ATK and +2 DEF.' },
+  'Luminar Operative': { role:'Rare · Light / Arcane', lore:'The Luminar Operative exists at the intersection of divine radiance and arcane precision — a being that channels both orders of power without contradiction. Its Light unravels Undead bindings while its Arcane precision dismantles Dark sorcery. Enemies on either front find it an equally punishing opponent, with no easy angle of attack in return.', ability:'Dual Element: Strong vs Undead & Dark. Mutual weaknesses cancel — no weak side.\nLuminary Field — all friendly summons stationed on a Light or Arcane tile gain +1 ATK and +1 DEF.' },
+  'Hex Stalker':     { role:'Rare · Undead / Beast', lore:'When a predator dies cursed, something worse comes back. The Hex Stalker retains the feral hunting instincts of the creature it was, now fused with the relentless persistence of the undead. It haunts the edges of the board — its Undead essence dismantles Arcane constructs while its Beast fury tears through Nature\'s endurance, indifferent to everything else.', ability:'Dual Element: Strong vs Arcane & Nature. Mutual weaknesses cancel — no weak side.\nHex Dominion — all friendly summons stationed on an Undead or Beast tile gain +1 ATK and +1 DEF.' },
+  'Verdant Sorcerer':{ role:'Rare · Arcane / Nature', lore:'A practitioner who stopped drawing the line between learned magic and wild magic a long time ago. The Verdant Sorcerer has grown roots into both traditions deep enough that neither feels like a compromise. It dismantles Dark sorcery with arcane counter-magic and devours Light with nature\'s hunger — a pairing most opponents never see coming.', ability:'Dual Element: Strong vs Dark & Light. Mutual weaknesses cancel — no weak side.\nVerdant Surge — all friendly summons stationed on an Arcane or Nature tile gain +1 ATK and +1 DEF.' },
 };
 
 // ─── CARD DETAIL OVERLAY ────────────────────────────────────────────────────
@@ -619,32 +622,3 @@ function openShopDetail(mode, idx) {
 }
 
 // ─── SCROLL NAVIGATION HELPERS ──────────────────────────────────────────────
-function shopScroll(scrollId, dotPrefix, count, dir) {
-  const el = document.getElementById(scrollId);
-  if (!el) return;
-  el.scrollBy({left: dir * 140, behavior: 'smooth'});
-}
-function attachShopScrollListener(scrollId, dotPrefix, count) {
-  const el = document.getElementById(scrollId);
-  if (!el) return;
-  el.onscroll = () => updateScrollDots(scrollId, dotPrefix, count);
-  updateScrollDots(scrollId, dotPrefix, count);
-}
-function updateScrollDots(scrollId, dotPrefix, count) {
-  const el = document.getElementById(scrollId);
-  if (!el) return;
-  const idx = Math.min(Math.round(el.scrollLeft / 140), count - 1);
-  for (let i = 0; i < count; i++) {
-    const d = document.getElementById(`${dotPrefix}-${i}`);
-    if (d) d.classList.toggle('active', i === idx);
-  }
-}
-function scrollNavHTML(scrollId, dotPrefix, count) {
-  if (count <= 1) return '';
-  const dots = Array.from({length: count}, (_, i) => `<div id="${dotPrefix}-${i}" class="shop-dot${i===0?' active':''}"></div>`).join('');
-  return `<div class="shop-scroll-nav">
-    <button class="shop-arrow" onclick="shopScroll('${scrollId}','${dotPrefix}',${count},-1)">‹</button>
-    <div class="shop-dots">${dots}</div>
-    <button class="shop-arrow" onclick="shopScroll('${scrollId}','${dotPrefix}',${count},1)">›</button>
-  </div>`;
-}

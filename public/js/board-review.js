@@ -157,6 +157,8 @@
     };
   } catch (e) {}
 
+  try { SGAudio.onplay = a => log('audio', decodeURIComponent(a.src.split('/').slice(-2).join('/')) + ' vol=' + (Math.round(a.volume * 100) / 100)); } catch (e) {}   // v0.8.52: effects play through Web Audio now
+
   // ── 5. every scripted animation (element.animate): what moved, how long, which properties ──
   let animN = 0, animDropped = 0, animSec = 0;
   try {
